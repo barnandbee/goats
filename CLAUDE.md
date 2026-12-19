@@ -1,0 +1,45 @@
+# Goat Herd Manager (GHM2027)
+
+A browser game: a football-manager-style sim where you run a goat herd. React 19 + Vite + Tailwind, no backend. All game state lives in one React state object in `src/App.jsx`.
+
+## Layout
+
+- `src/App.jsx`: top-level component. Holds `gameState`, builds the initial state in `handleStartGame`, and wires the save/load/new buttons, modals and screens.
+- `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (match resolution), `processEndOfSeason`, `generateMarketGoats`. Functions take the previous state and return a new one.
+- `src/utils.js`: goat creation, ids (`getUniqueId`), value calculation, achievements (`checkGlobalAchievements`).
+- `src/constants.jsx`: names, teams, starting herds, manager styles, tactical roles.
+- `src/save.js`: save/load to `localStorage` under the key `GHM_SAVE`.
+- `src/screens/Screens.jsx`: full-page screens (character creation, dashboard, herd, market, etc).
+- `src/components/Modals.jsx`, `src/components/Shared.jsx`: modals and small shared components.
+
+## Save system
+
+The whole `gameState` is stored as JSON. Dates become strings in JSON, so `deserializeGame` in `src/save.js` converts them back and fills in fields missing from older saves. When adding to `gameState`:
+
+- A new `Date` field must be revived in `deserializeGame`.
+- A new top-level section or nested object must get a default in `deserializeGame`, or older saves will crash when the code reads it.
+
+Players' existing saves live in their browsers, so changes must stay compatible with saves made by earlier versions.
+
+## Commands
+
+- `npm ci`: install
+- `npm run dev`: dev server
+- `npm run build`: production build into `dist/`
+- `npm run lint`: ESLint (there are some pre-existing unused-variable errors)
+
+## Testing save/load
+
+`scripts/test-save-load.cjs` plays a game in headless Chromium (Playwright), saves, reloads, continues, and checks old, corrupt and missing saves. Run it against the production build:
+
+```
+npm run build
+npx vite preview --port 4173 &
+node scripts/test-save-load.cjs
+```
+
+Every check should print `true` (step 4 also prints `0` for re-shown modals), and `Page errors` should be empty.
+
+## Deployment
+
+GitHub Pages at https://barnandbee.github.io/goats/. `.github/workflows/deploy.yml` builds and deploys on every push to `main`. `vite.config.js` sets `base: '/goats/'` to match the repo name.

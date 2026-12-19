@@ -5,6 +5,7 @@ export const generateName = () => `${firstNames[Math.floor(Math.random() * first
 
 let nextId = Date.now();
 export const getUniqueId = () => nextId++;
+export const ensureIdCounterAbove = (n) => { if (n >= nextId) nextId = n + 1; };
 
 export const toRoman = (num) => { 
     const r = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]; 

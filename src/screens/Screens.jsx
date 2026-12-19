@@ -4,8 +4,10 @@ import { Users, ListOrdered, Trophy, ClipboardList, CalendarDays, Megaphone, Bui
 import { StatBar, StatCard, SortableHeader } from '../components/Shared';
 import { tacticalRoles, trainingRegimes, startingHerds, managerStyles } from '../constants';
 import { calcAWMP, createGoat } from '../utils';
+import { getSaveSummary } from '../save';
 
-export const CharacterCreation = ({ onStartGame }) => {
+export const CharacterCreation = ({ onStartGame, onLoadGame }) => {
+    const [savedGame] = useState(() => getSaveSummary());
     const [name, setName] = useState(''); 
     const [style, setStyle] = useState(null); 
     const [herd, setHerd] = useState(null); 
@@ -20,6 +22,16 @@ export const CharacterCreation = ({ onStartGame }) => {
                     <h1 className="text-5xl font-black text-green-400 tracking-tighter italic drop-shadow-lg">GHM<span className="text-white">2027</span></h1>
                     <p className="text-gray-300 mt-2 font-bold tracking-widest uppercase text-sm">Professional Caprine Management Simulation</p>
                 </div>
+                {savedGame && (
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gray-900/60 border border-green-700 rounded-lg p-4">
+                        <div>
+                            <p className="text-xs text-gray-400 uppercase font-bold tracking-widest">Saved Career</p>
+                            <p className="text-lg font-bold text-white">{savedGame.farmName} <span className="text-gray-400 font-normal">· {savedGame.herderName}</span></p>
+                            <p className="text-sm text-gray-300">Season {savedGame.season} · {savedGame.date.toDateString()}</p>
+                        </div>
+                        <button type="button" onClick={onLoadGame} className="bg-green-600 hover:bg-green-700 text-white font-black py-3 px-6 rounded-lg uppercase tracking-widest transition shadow-lg">Continue</button>
+                    </div>
+                )}
                 <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); onStartGame({ name, style: managerStyles.find(s=>s.id===style), herd: startingHerds.find(h=>h.id===herd), kitColor }); }}>
                     <div className="grid md:grid-cols-2 gap-6">
                         <div>

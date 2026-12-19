@@ -6,6 +6,7 @@ import { createGoat, getUniqueId, generateStat, resolveGoatName, checkGlobalAchi
 import { majorTournamentsPool, rivalHerdNames, europeanTeams, leagueStructure } from './constants';
 
 import { Notification } from './components/Shared';
+import { writeSave, readSave } from './save';
 import { GoatProfile, RivalOfferModal, FormationSelectorModal, CompetitionModal, SeasonSummaryModal, SponsorshipOfferModal, CaptainSelectorModal, DiceOfDestinyModal, WorldCupSetupModal } from './components/Modals';
 import { CharacterCreation, Dashboard, ManagerProfileScreen, FollowingScreen, HerdList, GoatMarketScreen, PastureManagementScreen, CompetitionsScreen, AboutScreen } from './screens/Screens';
 
@@ -124,26 +125,23 @@ export default function App() {
         setGameState(checkGlobalAchievements(initialState));
     };
 
-    const handleSaveGame = () => { localStorage.setItem('GHM_SAVE', JSON.stringify(gameState)); showNotification('Saved!'); };
+    const handleSaveGame = () => {
+        const result = writeSave(gameState);
+        if (result.ok) showNotification('Saved!');
+        else showNotification('Save failed: your browser blocked or ran out of storage', 'error');
+    };
     const handleLoadGame = () => {
-        try {
-            const s = localStorage.getItem('GHM_SAVE');
-            if (s) {
-                const l = JSON.parse(s);
-                l.date = new Date(l.date);
-                if(l.league.offSeasonEndDate) l.league.offSeasonEndDate = new Date(l.league.offSeasonEndDate);
-                if(l.championsBleat?.nextMatchDate) { l.championsBleat.nextMatchDate = new Date(l.championsBleat.nextMatchDate); if (l.championsBleat.nextMatchDate.getUTCDay() === 3) l.championsBleat.nextMatchDate.setUTCDate(l.championsBleat.nextMatchDate.getUTCDate() - 1); }
-                if(l.nationalCup?.nextMatchDate) l.nationalCup.nextMatchDate = new Date(l.nationalCup.nextMatchDate);
-                if(!l.nationalCup) l.nationalCup = { isActive: false, currentRound: null, bracket: [], nextMatchDate: null, nextOpponent: null };
-                if(!l.assistantHerders) l.assistantHerders = []; 
-                if(l.league.hasRolledDiceThisSeason === undefined) l.league.hasRolledDiceThisSeason = false;
-                if(!l.farm.inventory) l.farm.inventory = { farmingTools: 0 };
-                if(!l.worldCup) l.worldCup = { isActive: false, playerCountry: null, playerSquadIds: [], stage: 'group', currentRound: null, groups: null, bracket: null, nextMatchDate: null, nextOpponent: null };
-                if(l.worldCup?.nextMatchDate) l.worldCup.nextMatchDate = new Date(l.worldCup.nextMatchDate);
-
-                setGameState(checkGlobalAchievements(l)); showNotification('Loaded!');
-            }
-        } catch(e) { showNotification('Load Error', 'error'); }
+        const { state, missing } = readSave();
+        if (missing) { showNotification('No saved game found', 'error'); return; }
+        if (!state) { showNotification('Load Error: the saved game could not be read', 'error'); return; }
+        if (gameState && !window.confirm('Load your saved game? Any progress since your last save will be lost.')) return;
+        setSelectedGoat(null);
+        setGameState(checkGlobalAchievements(state)); showNotification('Loaded!');
+    };
+    const handleNewGame = () => {
+        if (!window.confirm('Start a new game? Any progress since your last save will be lost. Your saved game stays available to load.')) return;
+        setSelectedGoat(null); setScreen('dashboard');
+        setGameState(null);
     };
 
     const handleDiceComplete = (d1, d2, goatId, cost) => {
@@ -204,7 +202,7 @@ export default function App() {
         });
     };
 
-    if (!gameState) return <CharacterCreation onStartGame={handleStartGame} />;
+    if (!gameState) return <><CharacterCreation onStartGame={handleStartGame} onLoadGame={handleLoadGame} /><Notification message={notification.message} type={notification.type} onDismiss={()=>setNotification({message:null})} /></>;
 
     const render = () => {
         switch (currentScreen) {
@@ -234,7 +232,7 @@ export default function App() {
 
     return (
         <div className="bg-gray-900 min-h-screen text-white flex relative" style={{ fontFamily: "'Manrope', sans-serif" }}>
-            <Sidebar currentScreen={currentScreen} setScreen={setScreen} onSave={handleSaveGame} onLoad={handleLoadGame} onNewGame={()=>setGameState(null)} />
+            <Sidebar currentScreen={currentScreen} setScreen={setScreen} onSave={handleSaveGame} onLoad={handleLoadGame} onNewGame={handleNewGame} />
             <main className="flex-1 overflow-hidden flex flex-col">
                 <Header herder={gameState.herder.name} farm={gameState.farm.name} money={gameState.money} date={gameState.date} hasPendingMatch={!!gameState.competition && gameState.competition.stage !== 'result'} onAdvanceDay={() => setGameState(p => checkGlobalAchievements(advanceDay(p)))} />
                 <div className="flex-1 overflow-y-auto p-4">{render()}</div>
