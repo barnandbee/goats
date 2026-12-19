@@ -8,11 +8,13 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 - `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (match resolution), `processEndOfSeason`, `generateMarketGoats`. Functions take the previous state and return a new one.
 - `src/utils.js`: goat creation, ids (`getUniqueId`), value calculation, achievements (`checkGlobalAchievements`).
 - `src/constants.jsx`: names, teams, starting herds, manager styles, tactical roles.
-- `src/save.js`: save/load to `localStorage` under the key `GHM_SAVE`.
+- `src/save.js`: save/load to `localStorage`. Two slots: `GHM_SAVE` (manual, written by the Save button) and `GHM_AUTOSAVE` (written by `App.jsx` half a second after every state change and when the tab is hidden or closed).
 - `src/screens/Screens.jsx`: full-page screens (character creation, dashboard, herd, market, etc).
 - `src/components/Modals.jsx`, `src/components/Shared.jsx`: modals and small shared components.
 
 ## Save system
+
+The start screen offers the autosave (Continue) and the manual save (Load). The in-game Load button loads the manual save.
 
 The whole `gameState` is stored as JSON. Dates become strings in JSON, so `deserializeGame` in `src/save.js` converts them back and fills in fields missing from older saves. When adding to `gameState`:
 
@@ -30,7 +32,7 @@ Players' existing saves live in their browsers, so changes must stay compatible 
 
 ## Testing save/load
 
-`scripts/test-save-load.cjs` plays a game in headless Chromium (Playwright), saves, reloads, continues, and checks old, corrupt and missing saves. Run it against the production build:
+`scripts/test-save-load.cjs` plays a game in headless Chromium (Playwright), saves, reloads, continues, and checks autosave, old-format, corrupt and missing saves. Run it against the production build:
 
 ```
 npm run build
@@ -38,7 +40,7 @@ npx vite preview --port 4173 &
 node scripts/test-save-load.cjs
 ```
 
-Every check should print `true` (step 4 also prints `0` for re-shown modals), and `Page errors` should be empty.
+Every check should print `PASS`; the script exits non-zero if any fail.
 
 ## Deployment
 

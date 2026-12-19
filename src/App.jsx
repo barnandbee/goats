@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { DollarSign, Moon, Home, Shield, Users, Sun, Megaphone, ShoppingCart, Trophy, Save, Upload, FilePlus2, Info } from 'lucide-react';
 
 import { advanceDay, startCompetition, processEndOfSeason, generateMarketGoats } from './engine';
@@ -6,7 +6,7 @@ import { createGoat, getUniqueId, generateStat, resolveGoatName, checkGlobalAchi
 import { majorTournamentsPool, rivalHerdNames, europeanTeams, leagueStructure } from './constants';
 
 import { Notification } from './components/Shared';
-import { writeSave, readSave } from './save';
+import { writeSave, readSave, SAVE_KEY, AUTOSAVE_KEY } from './save';
 import { GoatProfile, RivalOfferModal, FormationSelectorModal, CompetitionModal, SeasonSummaryModal, SponsorshipOfferModal, CaptainSelectorModal, DiceOfDestinyModal, WorldCupSetupModal } from './components/Modals';
 import { CharacterCreation, Dashboard, ManagerProfileScreen, FollowingScreen, HerdList, GoatMarketScreen, PastureManagementScreen, CompetitionsScreen, AboutScreen } from './screens/Screens';
 
@@ -48,7 +48,7 @@ const Sidebar = ({ currentScreen, setScreen, onSave, onLoad, onNewGame }) => {
     return (
         <aside className="w-16 md:w-56 bg-gray-800 text-white p-2 md:p-4 flex flex-col justify-between transition-all duration-300 border-r border-gray-700">
             <div>
-                <div className="mb-8 text-center hidden md:block"><span className="text-2xl font-black text-green-400 italic">GHM<span className="text-white">26</span></span></div>
+                <div className="mb-8 text-center hidden md:block"><span className="text-2xl font-black text-green-400 italic">GHM<span className="text-white">2027</span></span></div>
                 <nav><ul>{navItems.map(item => (<li key={item.id} className="mb-2"><button onClick={() => setScreen(item.id)} className={`w-full flex items-center p-3 rounded-lg transition duration-200 ${currentScreen === item.id ? 'bg-green-600 text-white shadow-inner' : 'hover:bg-gray-700 text-gray-300'}`}><item.icon className="h-6 w-6 md:mr-3" /><span className="hidden md:inline font-semibold">{item.label}</span></button></li>))}</ul></nav>
             </div>
             <div className="space-y-2">
@@ -73,6 +73,26 @@ export default function App() {
     }, []);
 
     const showNotification = (message, type = 'success') => { setNotification({ message, type }); setTimeout(() => setNotification({ message: null, type: null }), 4000); };
+
+    // Autosave: write the game shortly after every change, and straight away when the tab is hidden or closed.
+    const latestState = useRef(null);
+    const autosaveFailed = useRef(false);
+    useEffect(() => {
+        latestState.current = gameState;
+        if (!gameState) return;
+        const timer = setTimeout(() => {
+            const result = writeSave(gameState, AUTOSAVE_KEY);
+            if (!result.ok && !autosaveFailed.current) { autosaveFailed.current = true; showNotification('Autosave failed: your browser blocked or ran out of storage', 'error'); }
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [gameState]);
+    useEffect(() => {
+        const flush = () => { if (latestState.current) writeSave(latestState.current, AUTOSAVE_KEY); };
+        const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+        window.addEventListener('pagehide', flush);
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onVisibility); };
+    }, []);
     
     const handleStartGame = (profile) => {
         let initialGoats = []; let money = profile.herd.startMoney;
@@ -130,16 +150,16 @@ export default function App() {
         if (result.ok) showNotification('Saved!');
         else showNotification('Save failed: your browser blocked or ran out of storage', 'error');
     };
-    const handleLoadGame = () => {
-        const { state, missing } = readSave();
+    const handleLoadGame = (key = SAVE_KEY) => {
+        const { state, missing } = readSave(key);
         if (missing) { showNotification('No saved game found', 'error'); return; }
         if (!state) { showNotification('Load Error: the saved game could not be read', 'error'); return; }
-        if (gameState && !window.confirm('Load your saved game? Any progress since your last save will be lost.')) return;
+        if (gameState && !window.confirm('Load your manual save? You will go back to the point where you last pressed Save.')) return;
         setSelectedGoat(null);
         setGameState(checkGlobalAchievements(state)); showNotification('Loaded!');
     };
     const handleNewGame = () => {
-        if (!window.confirm('Start a new game? Any progress since your last save will be lost. Your saved game stays available to load.')) return;
+        if (!window.confirm('Start a new game? Your current career is autosaved and can be continued from the start screen until the new game begins. Your manual save is kept.')) return;
         setSelectedGoat(null); setScreen('dashboard');
         setGameState(null);
     };
@@ -232,7 +252,7 @@ export default function App() {
 
     return (
         <div className="bg-gray-900 min-h-screen text-white flex relative" style={{ fontFamily: "'Manrope', sans-serif" }}>
-            <Sidebar currentScreen={currentScreen} setScreen={setScreen} onSave={handleSaveGame} onLoad={handleLoadGame} onNewGame={handleNewGame} />
+            <Sidebar currentScreen={currentScreen} setScreen={setScreen} onSave={handleSaveGame} onLoad={() => handleLoadGame(SAVE_KEY)} onNewGame={handleNewGame} />
             <main className="flex-1 overflow-hidden flex flex-col">
                 <Header herder={gameState.herder.name} farm={gameState.farm.name} money={gameState.money} date={gameState.date} hasPendingMatch={!!gameState.competition && gameState.competition.stage !== 'result'} onAdvanceDay={() => setGameState(p => checkGlobalAchievements(advanceDay(p)))} />
                 <div className="flex-1 overflow-y-auto p-4">{render()}</div>

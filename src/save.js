@@ -7,7 +7,8 @@
 
 import { ensureIdCounterAbove } from './utils';
 
-export const SAVE_KEY = 'GHM_SAVE';
+export const SAVE_KEY = 'GHM_SAVE';         // manual save (Save button)
+export const AUTOSAVE_KEY = 'GHM_AUTOSAVE'; // written automatically as you play
 
 const reviveDate = (value) => (value ? new Date(value) : value);
 
@@ -57,9 +58,9 @@ export const deserializeGame = (raw) => {
     return l;
 };
 
-export const writeSave = (gameState) => {
+export const writeSave = (gameState, key = SAVE_KEY) => {
     try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
+        localStorage.setItem(key, JSON.stringify(gameState));
         return { ok: true };
     } catch (error) {
         console.error('Save failed', error);
@@ -68,16 +69,16 @@ export const writeSave = (gameState) => {
 };
 
 // Returns { state } on success, { missing: true } if there is no save, or { error } if it can't be read.
-export const readSave = () => {
+export const readSave = (key = SAVE_KEY) => {
     let raw;
-    try { raw = localStorage.getItem(SAVE_KEY); } catch (error) { return { error }; }
+    try { raw = localStorage.getItem(key); } catch (error) { return { error }; }
     if (!raw) return { missing: true };
     try { return { state: deserializeGame(raw) }; } catch (error) { console.error('Load failed', error); return { error }; }
 };
 
 // Small description of the saved game for the start screen, or null if there isn't a usable one.
-export const getSaveSummary = () => {
-    const { state } = readSave();
+export const getSaveSummary = (key = SAVE_KEY) => {
+    const { state } = readSave(key);
     if (!state) return null;
     return { farmName: state.farm.name, herderName: state.herder.name, season: state.league.seasonNumber, date: state.date };
 };

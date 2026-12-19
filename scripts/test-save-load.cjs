@@ -1,74 +1,102 @@
 const { chromium } = require('playwright');
 // Run against the production build: npm run build && npx vite preview --port 4173, then: node scripts/test-save-load.cjs
 const URL = process.env.GAME_URL || 'http://localhost:4173/goats/';
+const results = [];
+const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? '  (' + detail + ')' : ''}`); };
+
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   let dialogAnswer = true; p.on('dialog', d => dialogAnswer ? d.accept() : d.dismiss());
-  const header = async () => (await p.locator('header').innerText()).replace(/\s*\n+\s*/g,' | ');
+  const header = async () => (await p.locator('header').innerText()).replace(/\s*\n+\s*/g, ' | ');
+  const row = (key) => p.locator(`[data-save-slot="${key}"]`);
+  const AUTO = 'GHM_AUTOSAVE', MANUAL = 'GHM_SAVE';
   const clearModals = async () => {
-    for (let i=0;i<5;i++) {
+    for (let i = 0; i < 5; i++) {
       if (await p.locator('button:has-text("Decline")').count()) { await p.click('button:has-text("Decline")'); continue; }
       if (await p.locator('button:has-text("Acknowledge")').count()) { await p.click('button:has-text("Acknowledge")'); continue; }
       break;
     }
   };
+  const advance = async (n) => { for (let i = 0; i < n; i++) { if (!await p.locator('header button:has-text("Advance Day")').count()) break; await p.click('header button'); await clearModals(); } };
+  const reloadToStart = async () => { await p.reload(); await p.waitForSelector('text=Begin Career'); };
+
   await p.goto(URL);
-  console.log('1. Fresh start has no Continue panel:', await p.locator('text=Saved Career').count() === 0);
+  check('Fresh start shows no saves', await row(AUTO).count() === 0 && await row(MANUAL).count() === 0);
+
+  // New game, setup, play 4 days without pressing Save
   await p.fill('input[placeholder="Enter name..."]', 'Tester');
   await p.locator('form h3').first().click();
   await p.locator('form .md\\:grid-cols-5 > div').first().click();
   await p.click('button[type=submit]');
-  for (let i=0;i<3;i++) await p.locator('button:has-text("Vanguard")').first().click();
+  for (let i = 0; i < 3; i++) await p.locator('button:has-text("Vanguard")').first().click();
   await p.click('button:has-text("Lock In Formation")');
   await p.locator('.fixed .cursor-pointer').first().click();
   await p.click('button:has-text("Confirm Captain")');
-  for (let i=0;i<4;i++) { await p.click('header button'); await clearModals(); }
+  await advance(4);
+  check('Sidebar logo says GHM2027', (await p.locator('aside').innerText()).includes('GHM2027'));
   await p.click('aside button:has-text("My Herd")');
-  const before = { header: await header(), herd: await p.locator('main').innerText() };
-  await p.click('aside button:has-text("Save")');
-  console.log('2. Save notification:', await p.locator('text=Saved!').count() > 0);
-  console.log('   Before save:', before.header);
+  const fri = { header: await header(), herd: await p.locator('main').innerText() };
+  await p.waitForTimeout(800);
 
-  await p.reload();
-  const panel = await p.locator('text=Saved Career').locator('..').innerText().catch(()=>null);
-  console.log('3. After reload, Continue panel:', panel && panel.replace(/\n/g,' | '));
-  await p.click('button:has-text("Continue")');
+  await reloadToStart();
+  check('Autosave offered after reload without pressing Save', (await row(AUTO).innerText()).includes('Fri Mar 05 2027'));
+  check('No manual save offered yet', await row(MANUAL).count() === 0);
+  await row(AUTO).locator('button').click();
   await p.waitForSelector('header');
   await p.click('aside button:has-text("My Herd")');
-  const after = { header: await header(), herd: await p.locator('main').innerText() };
-  console.log('4. After load:', after.header);
-  console.log('   Header identical:', before.header === after.header, '| Herd screen identical:', before.herd === after.herd);
-  const formationModal = await p.locator('text=Tactical Setup').count(), captainModal = await p.locator('text=Confirm Captain').count();
-  console.log('   Setup modals re-shown (should be 0):', formationModal + captainModal);
+  check('Continue restores header exactly', await header() === fri.header, await header());
+  check('Continue restores herd exactly', await p.locator('main').innerText() === fri.herd);
+  check('Setup modals not shown again', await p.locator('text=Tactical Setup').count() + await p.locator('text=Confirm Captain').count() === 0);
 
-  for (let i=0;i<2;i++) { if (await p.locator('header button:has-text("Advance Day")').count()) { await p.click('header button'); await clearModals(); } }
-  console.log('5. After advancing 2 days on loaded game:', await header());
-  console.log('   League match triggered on Saturday:', await p.locator('text=Match Pending').count() > 0);
+  // Manual save on Friday, then play on and reload straight away (tests the save on page close)
+  await p.click('aside button:has-text("Save")');
+  check('Manual save notification', await p.locator('text=Saved!').count() > 0);
+  await advance(1);
+  check('Saturday league match triggers on loaded game', (await header()).includes('Sat Mar 06 2027') && (await header()).includes('Match Pending'));
+  await reloadToStart();
+  check('Autosave caught progress made just before reload', (await row(AUTO).innerText()).includes('Sat Mar 06 2027'));
+  check('Manual save still at Friday', (await row(MANUAL).innerText()).includes('Fri Mar 05 2027'));
+
+  await row(MANUAL).locator('button').click();
+  check('Load from start screen gives manual save', (await header()).includes('Fri Mar 05 2027'));
+  await p.waitForTimeout(800);
+  await reloadToStart();
+  check('Autosave now follows the loaded game', (await row(AUTO).innerText()).includes('Fri Mar 05 2027'));
+  await row(AUTO).locator('button').click();
+  await advance(1);
+  await p.waitForTimeout(800);
+  await reloadToStart();
+  await row(AUTO).locator('button').click();
+  check('Pending match restored from autosave', (await header()).includes('Match Pending'));
 
   dialogAnswer = false; await p.locator('aside button:has-text("New")').dispatchEvent('click');
-  console.log('6. New Game cancelled keeps game:', await p.locator('header').count() > 0);
+  check('Cancelling New Game keeps the game', await p.locator('header').count() > 0);
   dialogAnswer = true; await p.locator('aside button:has-text("Load")').dispatchEvent('click');
-  console.log('7. In-game Load restores save date:', (await header()).includes('Fri Mar 05 2027'));
+  check('In-game Load gives manual save', (await header()).includes('Fri Mar 05 2027'));
 
-  // Legacy save: strip sections older versions didn't have, add a Wednesday bleat date
+  // Save from an older version: missing sections, Wednesday Champions Bleat date
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_SAVE'));
     delete s.worldCup; delete s.nationalCup; delete s.assistantHerders; delete s.farm.inventory; delete s.league.hasRolledDiceThisSeason;
     s.championsBleat.nextMatchDate = '2027-03-10T12:00:00.000Z'; localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
   await p.locator('aside button:has-text("Load")').dispatchEvent('click');
-  for (const scr of ['Competitions','Pastures','Manager Profile','Dashboard']) await p.click(`aside button:has-text("${scr}")`);
-  await p.click('header button'); await clearModals();
-  console.log('8. Legacy save loads and plays:', (await header()).includes('Sat Mar 06 2027'));
+  for (const scr of ['Competitions', 'Pastures', 'Manager Profile', 'Dashboard']) await p.click(`aside button:has-text("${scr}")`);
+  await advance(1);
+  check('Old-format save loads and plays', (await header()).includes('Sat Mar 06 2027'));
 
   await p.evaluate(() => localStorage.setItem('GHM_SAVE', '{not json'));
   await p.locator('aside button:has-text("Load")').dispatchEvent('click');
-  console.log('9. Corrupt save shows error:', await p.locator('text=could not be read').count() > 0);
+  check('Corrupt manual save shows error', await p.locator('text=could not be read').count() > 0);
   await p.evaluate(() => localStorage.removeItem('GHM_SAVE'));
   await p.locator('aside button:has-text("Load")').dispatchEvent('click');
-  console.log('10. Missing save shows message:', await p.locator('text=No saved game found').count() > 0);
+  check('Missing manual save shows message', await p.locator('text=No saved game found').count() > 0);
 
-  await p.reload();
-  console.log('11. No save -> start screen without Continue:', await p.locator('text=Begin Career').count() > 0 && await p.locator('text=Saved Career').count() === 0);
-  console.log('Page errors:', errs);
+  const p2 = await b.newPage(); p2.on('pageerror', e => errs.push(e.message));
+  await p2.goto(URL); await p2.evaluate(() => localStorage.setItem('GHM_AUTOSAVE', '{not json')); await p2.reload();
+  check('Corrupt autosave and no manual save: plain start screen', await p2.locator('text=Begin Career').count() > 0 && await p2.locator('[data-save-slot]').count() === 0);
+
+  check('No page errors', errs.length === 0, errs.join('; '));
+  console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
   await b.close();
+  process.exit(results.every(Boolean) ? 0 : 1);
 })();
