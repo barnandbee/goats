@@ -365,7 +365,7 @@ export const DiceOfDestinyModal = ({ goats, money, onClose, onComplete }) => {
                             <select 
                                 className="w-full bg-gray-900 border border-gray-600 rounded p-3 text-white font-bold cursor-pointer outline-none focus:ring-1 focus:ring-red-500"
                                 value={selectedGoatId || ''}
-                                onChange={e => setSelectedGoatId(e.target.value)}
+                                onChange={e => setSelectedGoatId(goats.find(g => String(g.id) === e.target.value)?.id ?? null)}
                             >
                                 <option value="" disabled>-- Select a Target --</option>
                                 {goats.map(g => <option key={g.id} value={g.id}>{g.name} (Value: ${g.value.toLocaleString()})</option>)}

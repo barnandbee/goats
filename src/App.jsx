@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { DollarSign, Moon, Home, Shield, Users, Sun, Megaphone, ShoppingCart, Trophy, Save, Upload, FilePlus2, Info } from 'lucide-react';
 
 import { advanceDay, startCompetition, processEndOfSeason, generateMarketGoats } from './engine';
-import { createGoat, getUniqueId, generateStat, resolveGoatName, checkGlobalAchievements, recalculateValue, createWonderKid, applyTeamRename } from './utils';
+import { createGoat, getUniqueId, generateStat, resolveGoatName, checkGlobalAchievements, recalculateValue, createWonderKid, applyTeamRename, isTeamNameTaken } from './utils';
 import { majorTournamentsPool, rivalHerdNames, europeanTeams, leagueStructure } from './constants';
 
 import { Notification } from './components/Shared';
@@ -107,10 +107,11 @@ export default function App() {
         const pickedComps = [...majorTournamentsPool].sort(() => 0.5 - Math.random()).slice(0, 2).map(c => { const d = new Date(startDate); d.setUTCDate(d.getUTCDate() + generateStat(10, 50)); return { ...c, date: d.toISOString() }; });
 
         let allLeagueTables = {}; let rivalIndex = 0; let cupTeams = [];
+        const rivalNamePool = rivalHerdNames.filter(n => n.toLowerCase() !== fName.toLowerCase());
         for (let level = 1; level <= 5; level++) {
             let teams = []; const aiQuality = leagueStructure.find(l => l.level === level).aiQuality;
             if (level === profile.herd.leagueLevel) teams.push({ id: getUniqueId(), name: fName, P:0, W:0, D:0, L:0, PF:0, PA:0, Pts:0, opponentsPlayed: [], quality: aiQuality });
-            while (teams.length < 8) { teams.push({ id: getUniqueId(), name: rivalHerdNames[rivalIndex % rivalHerdNames.length], P:0, W:0, D:0, L:0, PF:0, PA:0, Pts:0, opponentsPlayed: [], quality: aiQuality }); rivalIndex++; }
+            while (teams.length < 8) { teams.push({ id: getUniqueId(), name: rivalNamePool[rivalIndex] || `Rival Herd ${rivalIndex + 1}`, P:0, W:0, D:0, L:0, PF:0, PA:0, Pts:0, opponentsPlayed: [], quality: aiQuality }); rivalIndex++; }
             allLeagueTables[level] = teams;
             if (level <= 4) cupTeams = cupTeams.concat(teams.map(t => t.name));
         }
@@ -226,7 +227,7 @@ export default function App() {
 
     const render = () => {
         switch (currentScreen) {
-            case 'manager': return <ManagerProfileScreen herder={gameState.herder} farm={gameState.farm} farmMoney={gameState.money} league={gameState.league} record={gameState.record} trophies={gameState.trophyCabinet} historyArr={gameState.managerHistory} onRenameTeam={(newName) => setGameState(p => applyTeamRename(p, newName))} onRenameManager={(newName) => setGameState(p => ({...p, herder: {...p.herder, name: newName}}))} onOpenDiceModal={() => setShowDiceModal(true)} />;
+            case 'manager': return <ManagerProfileScreen herder={gameState.herder} farm={gameState.farm} farmMoney={gameState.money} league={gameState.league} record={gameState.record} trophies={gameState.trophyCabinet} historyArr={gameState.managerHistory} onRenameTeam={(newName) => { if (isTeamNameTaken(gameState, newName)) { showNotification(`${newName} is already the name of another team`, 'error'); return; } setGameState(p => applyTeamRename(p, newName)); }} onRenameManager={(newName) => setGameState(p => ({...p, herder: {...p.herder, name: newName}}))} onOpenDiceModal={() => setShowDiceModal(true)} />;
             case 'following': return <FollowingScreen following={gameState.following} farmBuildings={gameState.farm.buildings} money={gameState.money} onUpgradeBuilding={(id, cost) => setGameState(p => checkGlobalAchievements({...p, money: Math.max(0, p.money - cost), farm: {...p.farm, buildings: {...p.farm.buildings, [id]: (p.farm.buildings[id] || 1) + 1}}}))} />;
             case 'herd': return <HerdList goats={gameState.goats} captainId={gameState.farm.captainId} onSelectGoat={setSelectedGoat} onSellGoat={(g)=>setGameState(p=>checkGlobalAchievements({...p, money: p.money+g.value, goats: p.goats.filter(x=>x.id!==g.id)}))} />;
             case 'market': return <GoatMarketScreen marketGoats={gameState.marketGoats || []} money={gameState.money} onSelectGoat={setSelectedGoat} onBuyGoat={(g, isRival)=>{

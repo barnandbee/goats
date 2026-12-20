@@ -5,7 +5,7 @@
 // fields that older saves don't have. If you add a new Date field or a new
 // top-level section to gameState, add it to deserializeGame() as well.
 
-import { ensureIdCounterAbove } from './utils';
+import { ensureIdCounterAbove, ensureUniqueTeamNames } from './utils';
 
 export const SAVE_KEY = 'GHM_SAVE';         // manual save (Save button)
 export const AUTOSAVE_KEY = 'GHM_AUTOSAVE'; // written automatically as you play
@@ -55,7 +55,7 @@ export const deserializeGame = (raw) => {
     // New ids must not collide with ids already in the save
     ensureIdCounterAbove(highestNumericId(l));
 
-    return l;
+    return l.leagueTables ? ensureUniqueTeamNames(l) : l;
 };
 
 export const writeSave = (gameState, key = SAVE_KEY) => {

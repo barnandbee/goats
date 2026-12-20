@@ -18,8 +18,12 @@ export const rivalHerdNames = [
     "Silver Creek GH", "Golden Fleece", "Highland Climbers", "Valley Foragers", "Mountain Kings", "Riverstone Rovers", "Canyon Wanderers",
     "Bramble Scrappers", "Meadow Grazers", "Forest Horns", "Peak Performers", "Abyss Jumpers", "Cliffside United", "Summit Seekers",
     "Timberland Trotters", "Frosty Peaks", "Emerald Pastures", "Ruby Ridge", "Sapphire Springs", "Obsidian Outcrops", "Granite Grazers",
-    "Limestone Leapers", "Marble Meadows", "Quartz Quarry", "Slate Scramblers", "Basalt Bouncers", "Pumice Pushers", "Gravel Groovers"
+    "Limestone Leapers", "Marble Meadows", "Quartz Quarry", "Slate Scramblers", "Basalt Bouncers", "Pumice Pushers", "Gravel Groovers",
+    "Bleatwater Wanderers", "Hoofmarsh Athletic", "Crag End Rovers", "Billygate Town", "Nettlefield Nannies", "Tumbledown Farm",
+    "Clover Hill Kids", "Juniper Fell", "Saltmarsh Scramblers", "Kidstone Commons", "Heather Moor Horns", "Bracken Bank Billies"
 ];
+// The game needs 39 rival teams (5 leagues of 8, minus the player). Team names must be unique:
+// league fixtures are matched by name, so two teams with one name can stop a season from finishing.
 
 export const allTraits = {
     positive: [{ name: "Pathfinder", desc: "Naturally finds efficient routes." }, { name: "Loyal", desc: "Always stays close to the herder." }, { name: "Calm Demeanor", desc: "Doesn't get spooked easily." }, { name: "Herd Leader", desc: "Improves morale of nearby goats." }, { name: "Pro-Social", desc: "Gets along well with others." }],

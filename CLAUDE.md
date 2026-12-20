@@ -23,6 +23,13 @@ The whole `gameState` is stored as JSON. Dates become strings in JSON, so `deser
 
 Players' existing saves live in their browsers, so changes must stay compatible with saves made by earlier versions.
 
+## Game rules the code relies on
+
+- Team names must be unique across all leagues, including the player's club. League fixtures are matched by name, so a duplicate can stop a season from finishing. `ensureUniqueTeamNames` in `src/utils.js` repairs old saves on load; the rename screen refuses taken names.
+- Only one match is played per day (league on Saturdays, cup on Wednesdays, Champions Bleat on Tuesdays, World Cup every 4-5 days). A cup match whose date was taken by another match is played on the next free day (`isDue` in `advanceDay`).
+- The season ends (season summary appears) only once the league is finished and the cup, Champions Bleat and World Cup are all over. This check is at the end of `startCompetition`, so every competition branch must reach it.
+- `<select>` values are strings but goat ids are usually numbers: convert back before comparing ids.
+
 ## Commands
 
 - `npm ci`: install
@@ -41,6 +48,19 @@ node scripts/test-save-load.cjs
 ```
 
 Every check should print `PASS`; the script exits non-zero if any fail.
+
+## Playtesting
+
+`scripts/playtest-bot.cjs` plays whole careers automatically: matches, offers, season ends, World Cups, plus buying, upgrades, training, tools, selling and exhibitions. It reports crashes, seasons that never end, skipped matches, duplicate team names and broken numbers in the save.
+
+```
+node scripts/playtest-bot.cjs 8 4            # 4 games of 8 seasons in parallel
+STRESS=1 node scripts/playtest-bot.cjs 6 4   # World Cup + Champions Bleat + cup + league in one season
+```
+
+`scripts/test-features.cjs` checks the Dice of Destiny, unique team names in new games, and club renaming.
+
+All three test scripts run against the preview server above. Run them after any change to the engine or save code.
 
 ## Deployment
 

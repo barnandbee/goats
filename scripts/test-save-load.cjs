@@ -13,6 +13,7 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   const AUTO = 'GHM_AUTOSAVE', MANUAL = 'GHM_SAVE';
   const clearModals = async () => {
     for (let i = 0; i < 5; i++) {
+      if (await p.locator('text=Tactics Board').count()) break; // a match is waiting; offers stay behind it until it is played
       if (await p.locator('button:has-text("Decline")').count()) { await p.click('button:has-text("Decline")'); continue; }
       if (await p.locator('button:has-text("Acknowledge")').count()) { await p.click('button:has-text("Acknowledge")'); continue; }
       break;
@@ -83,6 +84,15 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   for (const scr of ['Competitions', 'Pastures', 'Manager Profile', 'Dashboard']) await p.click(`aside button:has-text("${scr}")`);
   await advance(1);
   check('Old-format save loads and plays', (await header()).includes('Sat Mar 06 2027'));
+
+  // Save with duplicate team names (older versions could create these): loading must make them unique
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); const lvl = s.farm.leagueLevel;
+    s.leagueTables[lvl][3].name = s.leagueTables[lvl][4].name; s.leagueTables[lvl === 1 ? 2 : 1][0].name = s.farm.name;
+    localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
+  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
+  await p.waitForTimeout(800);
+  const names = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); return { all: Object.values(s.leagueTables).flat().map(t => t.name), farm: s.farm.name, own: s.leagueTables[s.farm.leagueLevel].filter(t => t.name === s.farm.name).length }; });
+  check('Duplicate team names made unique on load', new Set(names.all).size === names.all.length && names.own === 1);
 
   await p.evaluate(() => localStorage.setItem('GHM_SAVE', '{not json'));
   await p.locator('aside button:has-text("Load")').dispatchEvent('click');

@@ -1,4 +1,4 @@
-import { firstNames, lastNames, allTraits } from './constants';
+import { firstNames, lastNames, allTraits, rivalHerdNames } from './constants';
 
 export const generateStat = (min = 1, max = 20) => Math.floor(Math.random() * (max - min + 1)) + min;
 export const generateName = () => `${firstNames[Math.floor(Math.random() * firstNames.length)]} ${lastNames[Math.floor(Math.random() * lastNames.length)]}`;
@@ -212,8 +212,41 @@ export const checkGlobalAchievements = (state) => {
 
     return updated ? newState : state;
 };
+export const isTeamNameTaken = (state, name) => {
+    const n = name.trim().toLowerCase();
+    return Object.values(state.leagueTables || {}).some(tbl => tbl.some(t => t.name.toLowerCase() === n && t.name !== state.farm.name));
+};
+
+// Gives every team in the league tables a unique name. Older versions could create two teams with the
+// same name (or a rival with the player's club name), which could stop a season from ever finishing.
+export const ensureUniqueTeamNames = (state) => {
+    const playerLevel = String(state.farm.leagueLevel);
+    const levels = [playerLevel, ...Object.keys(state.leagueTables).filter(l => l !== playerLevel)];
+    const seen = new Set();
+    const allNames = new Set(levels.flatMap(l => state.leagueTables[l].map(t => t.name)));
+    const spare = rivalHerdNames.filter(n => !allNames.has(n) && n !== state.farm.name);
+    let changed = false;
+    let suffix = 2;
+    const tables = { ...state.leagueTables };
+    // The player's own row is the first team with the club's name in the player's league
+    seen.add(state.farm.name);
+    let playerRowFound = false;
+    for (const level of levels) {
+        tables[level] = tables[level].map(t => {
+            if (t.name === state.farm.name && level === playerLevel && !playerRowFound) { playerRowFound = true; return t; }
+            if (!seen.has(t.name)) { seen.add(t.name); return t; }
+            let newName = spare.shift();
+            while (!newName || seen.has(newName)) newName = `${t.name} ${toRoman(suffix++)}`;
+            seen.add(newName);
+            changed = true;
+            return { ...t, name: newName };
+        });
+    }
+    return changed ? { ...state, leagueTables: tables } : state;
+};
+
 export const applyTeamRename = (state, newName) => {
-    if (!newName || newName.trim() === '' || state.farm.name === newName) return state;
+    if (!newName || newName.trim() === '' || state.farm.name === newName || isTeamNameTaken(state, newName)) return state;
     const oldName = state.farm.name;
     
     // Selectively deep clone the state to avoid breaking Dates

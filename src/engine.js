@@ -172,6 +172,10 @@ export const advanceDay = (prev) => {
     
     comps.forEach(c => { if (new Date(c.date).toDateString() === newDate.toDateString()) newsToday.push({ message: `Tournament: ${c.name} happens TODAY! Enter via Competitions.`, type: 'good' }); });
 
+    // A cup match is due on its date, or on the first free day after it if another match took that day.
+    const dayOf = (d) => { const x = new Date(d); return Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()); };
+    const isDue = (matchDate) => !!matchDate && dayOf(matchDate) <= dayOf(newDate);
+
     let competition = prev.competition;
     if (!prev.needsFormationSelection) {
         const pLeagueTable = prev.leagueTables[prev.farm.leagueLevel];
@@ -185,7 +189,7 @@ export const advanceDay = (prev) => {
                     competition = { id: 'league', isActive: true, stage: 'select', prize: 1500 * (6 - prev.farm.leagueLevel), details: { title: 'League Fixture', opponentName: opp.name, opponentQuality: opp.quality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
                 }
             }
-        } else if (prev.nationalCup?.isActive && newDate.toDateString() === new Date(prev.nationalCup.nextMatchDate).toDateString()) {
+        } else if (prev.nationalCup?.isActive && isDue(prev.nationalCup.nextMatchDate)) {
             const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
             let baseQ = 50;
             switch(prev.nationalCup.currentRound) {
@@ -198,11 +202,11 @@ export const advanceDay = (prev) => {
             const oppQuality = Math.min(100, Math.max(1, baseQ));
             const roster = generateOpponentRoster(oppQuality, 3);
             competition = { id: 'cup', isActive: true, stage: 'select', prize: 5000, details: { title: `Goat Association Cup - ${prev.nationalCup.currentRound}`, opponentName: prev.nationalCup.nextOpponent, opponentQuality: oppQuality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
-        } else if (prev.championsBleat?.isActive && newDate.toDateString() === new Date(prev.championsBleat.nextMatchDate).toDateString()) {
+        } else if (prev.championsBleat?.isActive && isDue(prev.championsBleat.nextMatchDate)) {
             const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
             const roster = generateOpponentRoster(100, 3);
             competition = { id: 'bleat', isActive: true, stage: 'select', prize: 15000, details: { title: `The Champions Bleat - ${prev.championsBleat.currentRound}`, opponentName: prev.championsBleat.nextOpponent, opponentQuality: 100, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
-        } else if (prev.worldCup?.isActive && newDate.toDateString() === new Date(prev.worldCup.nextMatchDate).toDateString()) {
+        } else if (prev.worldCup?.isActive && isDue(prev.worldCup.nextMatchDate)) {
             const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
             const roster = generateOpponentRoster(95, 3);
             competition = { id: 'worldCup', isActive: true, stage: 'select', prize: 25000, details: { title: `Goat World Cup - ${prev.worldCup.currentRound}`, opponentName: prev.worldCup.nextOpponent, opponentQuality: 95, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
@@ -387,6 +391,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
     const newMatchHistory = [newHistoryItem, ...(prev.matchHistory || [])];
     let endOfMatchMoney = prev.money + (win === 'player' ? actualPrize : 0);
     let seasonSummaryData = null;
+    let newWorldCup = prev.worldCup;
 
     if (id === 'league') {
         Object.keys(allLeagueTables).forEach(level => {
@@ -472,7 +477,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
             });
 
             if (wc.currentRound === 'Matchday 1') { wc.currentRound = 'Matchday 2'; wc.nextOpponent = groupA.find(t => t.name !== wc.playerCountry && t.name !== details.opponentName && t.name !== wc.nextOpponent).name; wc.nextMatchDate = new Date(new Date(prev.date).setDate(prev.date.getDate() + 4)); }
-            else if (wc.currentRound === 'Matchday 2') { wc.currentRound = 'Matchday 3'; wc.nextOpponent = groupA.find(t => t.name !== wc.playerCountry && t.P < 2).name; wc.nextMatchDate = new Date(new Date(prev.date).setDate(prev.date.getDate() + 4)); }
+            else if (wc.currentRound === 'Matchday 2') { wc.currentRound = 'Matchday 3'; wc.nextOpponent = groupA.filter(t => t.name !== wc.playerCountry)[2].name; wc.nextMatchDate = new Date(new Date(prev.date).setDate(prev.date.getDate() + 4)); }
             else if (wc.currentRound === 'Matchday 3') {
                 Object.keys(wc.groups).forEach(g => wc.groups[g].sort((a,b) => b.Pts - a.Pts || (b.PF-b.PA) - (a.PF-a.PA)));
                 const pPos = wc.groups.A.findIndex(t => t.name === wc.playerCountry);
@@ -505,12 +510,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
                 wc.isActive = false; newsToday.push({ message: `🌍 Knocked out of the World Cup by ${details.opponentName}.`, type: 'bad' });
             }
         }
-        return { 
-            ...prev, money: endOfMatchMoney, following: newFollowing, herder: newHerder, farm: newFarm,
-            competition: { ...prev.competition, stage: 'result', matchResult: { win, pScore, oScore } }, 
-            goats: updatedGoats, record: rec, worldCup: wc, trophyCabinet: tro, 
-            news: newsToday, matchHistory: newMatchHistory, managerHistory, scheduledCompetitions: scheduledComps
-        };
+        newWorldCup = wc;
     } else if (id === 'exhibition') {
         scheduledComps = scheduledComps.filter(c => c.name !== details.title);
         if (win === 'player') {
@@ -525,7 +525,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         scheduledComps = scheduledComps.filter(c => c.name !== details.title);
     }
 
-    if (lge.status === 'finished' && !bleat.isActive && !nCup.isActive && !prev.worldCup?.isActive) {
+    if (lge.status === 'finished' && !bleat.isActive && !nCup.isActive && !newWorldCup?.isActive) {
         const pTable = [...allLeagueTables[prev.farm.leagueLevel]].sort((a,b) => b.Pts - a.Pts || calcAWMP(b) - calcAWMP(a));
         const playerPos = pTable.findIndex(t => t.name === prev.farm.name) + 1;
         const playerTableData = pTable[playerPos - 1];
@@ -574,7 +574,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         ...prev, money: endOfMatchMoney, following: newFollowing, herder: newHerder, farm: newFarm,
         competition: { ...prev.competition, stage: 'result', matchResult: { win, pScore, oScore } }, 
         goats: updatedGoats, record: rec, leagueTables: allLeagueTables, league: lge, trophyCabinet: tro, 
-        news: newsToday, championsBleat: bleat, nationalCup: nCup, matchHistory: newMatchHistory, 
+        news: newsToday, championsBleat: bleat, nationalCup: nCup, worldCup: newWorldCup, matchHistory: newMatchHistory, 
         managerHistory, scheduledCompetitions: scheduledComps, seasonSummaryData 
     };
 };
@@ -586,6 +586,7 @@ export const processEndOfSeason = (prev) => {
     [1, 2, 3, 4, 5].forEach(level => { newLeagueTables[level] = [...prev.leagueTables[level]].sort((a,b) => b.Pts - a.Pts || calcAWMP(b) - calcAWMP(a)); });
 
     const pPos = newLeagueTables[newPlayerLeagueLevel].findIndex(t => t.name === prev.farm.name) + 1;
+    const playerFinalRow = newLeagueTables[newPlayerLeagueLevel][pPos - 1]; // before the tables are reset for next season
     const leagueDef = leagueStructure.find(l => l.level === newPlayerLeagueLevel);
 
     if (pPos === 1) { newsToday.push({message: `CHAMPIONS! You won the ${leagueDef.trophy}!`, type: 'good'}); tro.push({season: prev.league.seasonNumber, name: leagueDef.trophy, icon: '🏆'}); } 
@@ -651,8 +652,7 @@ export const processEndOfSeason = (prev) => {
         rec.managerAwards['Treble Winners'] = (rec.managerAwards['Treble Winners'] || 0) + 1;
     }
 
-    const playerTableData = newLeagueTables[newPlayerLeagueLevel][pPos - 1];
-    if (pPos === 1 && calcAWMP(playerTableData) < 100 && !rec.managerAwards['Champion Conundrum']) {
+    if (pPos === 1 && calcAWMP(playerFinalRow) < 100 && !rec.managerAwards['Champion Conundrum']) {
         newsToday.push({ message: `🧩 Champion Conundrum Award unlocked! Won a league with AWMP under 100%.`, type: 'good' });
         rec.managerAwards['Champion Conundrum'] = (rec.managerAwards['Champion Conundrum'] || 0) + 1;
     }
