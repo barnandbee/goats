@@ -210,6 +210,14 @@ export const checkGlobalAchievements = (state) => {
         updated = true;
     }
 
+    // --- TOP O' THE WORLD: one per Goat World Cup won (also picks up wins from saves made before this award existed) ---
+    const worldCupWins = (newState.trophyCabinet || []).filter(t => t.name === 'World Cup Winner').length;
+    if (worldCupWins > (newState.record.managerAwards["Top O' The World"] || 0)) {
+        if (!newState.record.managerAwards["Top O' The World"]) newState.news.unshift({ message: "🏆 Top O' The World Award unlocked! You won the Goat World Cup!", type: 'good' });
+        newState.record.managerAwards["Top O' The World"] = worldCupWins;
+        updated = true;
+    }
+
     return updated ? newState : state;
 };
 export const isTeamNameTaken = (state, name) => {

@@ -58,7 +58,7 @@ node scripts/playtest-bot.cjs 8 4            # 4 games of 8 seasons in parallel
 STRESS=1 node scripts/playtest-bot.cjs 6 4   # World Cup + Champions Bleat + cup + league in one season
 ```
 
-`scripts/test-features.cjs` checks the Dice of Destiny, unique team names in new games, and club renaming.
+`scripts/test-features.cjs` checks the Dice of Destiny, unique team names in new games, club renaming, and the Top O' The World award.
 
 All three test scripts run against the preview server above. Run them after any change to the engine or save code.
 

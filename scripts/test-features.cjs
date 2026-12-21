@@ -65,6 +65,23 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   const renamed = await save();
   check('Renaming to a new name works everywhere', renamed.farm.name === 'Test Valley Goats' && renamed.leagueTables[renamed.farm.leagueLevel].some(t => t.name === 'Test Valley Goats'));
 
+  // Top O' The World: awarded for each Goat World Cup trophy (including wins in older saves)
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); delete s.record.managerAwards["Top O' The World"];
+    s.trophyCabinet.push({ season: 5, name: 'World Cup Winner', icon: '🌍' }); localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
+  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
+  await p.waitForTimeout(700);
+  let w = await save();
+  check("World Cup win unlocks Top O' The World", w.record.managerAwards["Top O' The World"] === 1 && w.news.some(n => n.message.includes("Top O' The World Award unlocked")));
+  await p.click('aside button:has-text("Manager Profile")');
+  check("Award shown on Manager Profile with its icon", await p.locator('main div', { hasText: /^🌍Top O' The World$/ }).count() > 0);
+  await p.click('aside button:has-text("About")');
+  check("Award listed on the About screen", (await p.locator('main').innerText()).includes("Top O' The World"));
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); s.trophyCabinet.push({ season: 9, name: 'World Cup Winner', icon: '🌍' }); localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
+  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
+  await p.waitForTimeout(700);
+  w = await save();
+  check("Second World Cup win counts it twice", w.record.managerAwards["Top O' The World"] === 2);
+
   check('No page errors', errs.length === 0, errs.join('; '));
   console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
   await b.close();

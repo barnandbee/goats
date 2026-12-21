@@ -563,6 +563,7 @@ export const ManagerProfileScreen = ({ herder, farm, farmMoney, league, record, 
                         else if (award === 'Need an HDMI') icon = '📺';
                         else if (award === 'Champion Conundrum') icon = '🧩';
                         else if (award === 'Poach') icon = '🍳';
+                        else if (award === "Top O' The World") icon = '🌍';
 
                         return (
                             <div key={award} className="bg-gray-900 border border-yellow-500/50 p-4 rounded-lg text-center min-w-[140px] shadow-lg flex flex-col items-center justify-center">
@@ -665,7 +666,8 @@ export const AboutScreen = ({ record }) => {
         'Fünfhundert': { icon: '⛰️', desc: 'Scored 500 points or more in a single match.' },
         'Artificial Goat-pocalypse': { icon: '💥', desc: 'Opposition scored 800 points or more against you during a match.' },
         'Need an HDMI': { icon: '📺', desc: 'Played a match with three goats that have the surname Scart.' },
-        'Champion Conundrum': { icon: '🧩', desc: 'Finished first in any league with an AWMP% lower than 100%.' }
+        'Champion Conundrum': { icon: '🧩', desc: 'Finished first in any league with an AWMP% lower than 100%.' },
+        "Top O' The World": { icon: '🌍', desc: 'Won the Goat World Cup.' }
     };
 
     const unlockedAwards = Object.keys(record?.managerAwards || {}).filter(a => awardsList[a]);
