@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Button, Fact, Line, Section, Segments, Sheet } from '../components/Shared';
+import { Badge, Icon } from '../components/Art';
+import { awardIcon, trophyIcon } from '../art/render';
 import { BUILDINGS, tacticalRoles, leagueStructure } from '../constants';
 import { AWARDS } from '../awards';
 import { buildingCost, getDifficulty } from '../rules';
@@ -12,13 +14,14 @@ const Buildings = ({ state, onUpgrade }) => (
         {BUILDINGS.map(b => {
             const level = state.farm.buildings[b.id] || 1; const cost = buildingCost(b.baseCost, level); const full = level >= 10;
             return (
-                <section key={b.id} data-building={b.id} className="py-3 border-t border-line grid grid-cols-[minmax(0,1fr)_auto] gap-3.5 items-center">
+                <section key={b.id} data-building={b.id} className="py-3 border-t border-line grid grid-cols-[48px_minmax(0,1fr)_auto] gap-3.5 items-center">
+                    <Icon name={b.id} size={48} />
                     <div>
                         <div className="flex justify-between gap-2"><strong className="text-base">{b.name}</strong><span className="text-sm text-mute whitespace-nowrap">level {level}</span></div>
                         <div className="text-sm text-mute">{b.desc}</div>
                         <div className="flex gap-[3px] mt-2" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <span key={i} className={`flex-1 h-1.5 ${i < level ? 'bg-kit' : 'bg-line'}`} />)}</div>
                     </div>
-                    <Button disabled={full || state.money < cost} onClick={() => onUpgrade(b.id, cost)} className="min-w-[104px] !px-2" aria-label={full ? `${b.name} is complete` : `Improve ${b.name} for ${money(cost)}`} data-upgrade>{full ? 'Complete' : money(cost)}</Button>
+                    <Button disabled={full || state.money < cost} onClick={() => onUpgrade(b.id, cost)} className="min-w-[92px] !px-2" aria-label={full ? `${b.name} is complete` : `Improve ${b.name} for ${money(cost)}`} data-upgrade>{full ? 'Complete' : money(cost)}</Button>
                 </section>
             );
         })}
@@ -53,7 +56,7 @@ const Manager = ({ state, onRenameTeam, onRenameManager, onOpenDice }) => {
     const { herder, record, farm, league } = state; const { stats } = herder;
     const best = Object.entries(record.goatAppearances || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || 'None yet';
     const cost = Math.max(100000, Math.floor(state.money * 0.1)); const canRoll = !league.hasRolledDiceThisSeason && state.money >= cost && state.goats.length > 0;
-    const skills = [['Tactical nous', stats.tacticalNous, 'Raises your team\'s match score'], ['Motivation', stats.motivation, 'Better scores and morale'], ['Scouting eye', stats.scouting, 'Pins down potential faster']];
+    const skills = [['nous', 'Tactical nous', stats.tacticalNous, 'Raises your team\'s match score'], ['motivation', 'Motivation', stats.motivation, 'Better scores and morale'], ['scouting', 'Scouting eye', stats.scouting, 'Judges potential and opponents']];
     return (
         <div className="lg:grid lg:grid-cols-2 lg:gap-10 space-y-7 lg:space-y-0">
             <div className="space-y-7">
@@ -62,7 +65,7 @@ const Manager = ({ state, onRenameTeam, onRenameManager, onOpenDice }) => {
                         <div className="flex justify-between text-sm mb-1.5"><strong>Level {stats.level}</strong><span className="text-mute">{stats.xp} of {stats.nextLevelXp} to level {stats.level + 1}</span></div>
                         <div className="h-2 bg-line rounded-sm overflow-hidden mb-3"><div className="h-full bg-kit" style={{ width: `${Math.min(100, (stats.xp / stats.nextLevelXp) * 100)}%` }} /></div>
                     </div>
-                    {skills.map(([name, value, detail]) => <div key={name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 border-t border-line"><div><strong>{name}</strong><div className="text-sm text-mute">{detail}</div></div><span className="figure text-3xl">{value}</span></div>)}
+                    {skills.map(([icon, name, value, detail]) => <div key={name} className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 py-2 border-t border-line"><Icon name={icon} size={48} /><div><strong>{name}</strong><div className="text-sm text-mute">{detail}</div></div><span className="figure text-[40px]">{value}</span></div>)}
                     {farm.formation && <Line label="Formation this season" value={farm.formation.map(r => tacticalRoles[r].name).join(', ')} />}
                     <div className="flex flex-wrap gap-2 pt-2 empty:hidden">
                         {record.totalMatches >= 100 && <Rename what="club" value={farm.name} onSave={onRenameTeam} />}
@@ -70,7 +73,7 @@ const Manager = ({ state, onRenameTeam, onRenameManager, onOpenDice }) => {
                     </div>
                 </Section>
                 <Section title="Dice of Destiny">
-                    <p className="text-mute border-t border-line pt-2.5">Mysterious benefactors will improve every stat of one goat if you roll a double. A double six takes all your money.</p>
+                    <p className="text-mute border-t border-line pt-2.5 flex items-center gap-3"><Icon name="dice" size={48} />Mysterious benefactors will improve every stat of one goat if you roll a double. A double six takes all your money.</p>
                     <Button className="mt-3 w-full" disabled={!canRoll} onClick={onOpenDice} data-dice>{league.hasRolledDiceThisSeason ? 'Already rolled this season' : state.money < cost ? `You need ${money(cost)}` : `Roll the dice for ${money(cost)}`}</Button>
                 </Section>
             </div>
@@ -92,21 +95,25 @@ const Manager = ({ state, onRenameTeam, onRenameManager, onOpenDice }) => {
     );
 };
 
+const Tile = ({ icon, name, children, count, ...rest }) => (
+    <li className="bg-panel rounded-md p-3 flex flex-col items-center text-center gap-2 relative" {...rest}>
+        <Icon name={icon} size={72} /><strong className="leading-tight">{name}</strong><span className="text-[13px] text-mute leading-snug">{children}</span>
+        {count > 1 && <span className="figure absolute top-1.5 right-2 text-[26px] text-kit" aria-label={`${count} times`}>x{count}</span>}
+    </li>
+);
+const tiles = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2';
 const Awards = ({ state }) => {
-    const unlocked = Object.entries(state.record.managerAwards || {}); const total = Object.keys(AWARDS).length;
+    const unlocked = Object.entries(state.record.managerAwards || {}); const total = Object.keys(AWARDS).length; const hidden = Math.max(0, total - unlocked.length);
+    const trophies = new Map(); state.trophyCabinet.forEach(t => trophies.set(t.name, [...(trophies.get(t.name) || []), t.season]));
     return (
-        <div className="lg:grid lg:grid-cols-2 lg:gap-10 space-y-7 lg:space-y-0">
+        <div className="space-y-8">
             <Section title="Trophies" side={state.trophyCabinet.length || null}>
-                {state.trophyCabinet.length === 0 && <p className="text-mute border-t border-line pt-2.5">The cabinet is empty, apart from a moth.</p>}
-                {[...state.trophyCabinet].reverse().map((t, i) => <div key={i} className="flex justify-between gap-3 py-2 border-t border-line"><strong>{t.name}</strong><span className="text-mute">Season {t.season}</span></div>)}
+                {trophies.size === 0 && <p className="text-mute border-t border-line pt-2.5">The cabinet is empty, apart from a moth.</p>}
+                <ul className={tiles} data-trophies>{[...trophies].reverse().map(([name, seasons]) => <Tile key={name} icon={trophyIcon(name)} name={name} count={seasons.length}>{seasons.length > 1 ? 'Seasons' : 'Season'} {seasons.slice(-6).join(', ')}</Tile>)}</ul>
             </Section>
             <Section title="Awards" side={`${unlocked.length} of ${total} found`}>
-                <p className="text-mute border-t border-line py-2.5">Every award is a secret until you earn it.</p>
-                {unlocked.map(([name, count]) => (
-                    <div key={name} data-award={name} className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 py-2 border-t border-line">
-                        <span className="text-2xl" aria-hidden="true">{AWARDS[name]?.icon || '🏆'}</span><div><strong>{name}</strong><div className="text-sm text-mute">{AWARDS[name]?.desc}</div></div>{count > 1 && <strong>{count} times</strong>}
-                    </div>
-                ))}
+                <ul className={tiles}>{unlocked.map(([name, count]) => <Tile key={name} data-award={name} icon={awardIcon(name)} name={name} count={count}>{AWARDS[name]?.desc}</Tile>)}</ul>
+                {hidden > 0 && <><p className="text-mute py-3">Every award is a secret until you earn it. {hidden} to go.</p><div className="flex flex-wrap gap-2" aria-hidden="true">{Array.from({ length: hidden }, (_, i) => <span key={i} className="bg-panel rounded-md p-2.5"><Icon name="locked" size={24} className="opacity-60" /></span>)}</div></>}
             </Section>
         </div>
     );
@@ -130,9 +137,10 @@ export const ClubScreen = ({ state, tab, setTab, onUpgrade, onSave, onLoad, onNe
     const league = leagueStructure.find(l => l.level === state.farm.leagueLevel);
     return (
         <div>
-            <section className="bg-kit text-deep px-4 py-[18px] lg:rounded-lg lg:p-7">
-                <h1 className="title !leading-[.95] break-words" style={nameSize(state.farm.name, 40)}>{state.farm.name}</h1>
-                <p className="mt-2.5 font-semibold">{league.name}. {state.following.fans.toLocaleString('en-US')} fans. {plural(state.trophyCabinet.length, 'trophy').replace('trophys', 'trophies')}.{state.activeSponsor && ` Sponsored by ${state.activeSponsor}.`}</p>
+            <section className="bg-kit text-deep px-4 py-[18px] lg:rounded-lg lg:p-7 flex items-center gap-4">
+                <Badge name={state.farm.name} own size={72} />
+                <div className="min-w-0"><h1 className="title !leading-[.8] break-words" style={nameSize(state.farm.name, 50, '100vw - 120px')}>{state.farm.name}</h1>
+                <p className="mt-2 font-semibold">{league.name}. {state.following.fans.toLocaleString('en-US')} fans. {plural(state.trophyCabinet.length, 'trophy').replace('trophys', 'trophies')}.{state.activeSponsor && ` Sponsored by ${state.activeSponsor}.`}</p></div>
             </section>
             <div className="px-4 lg:px-0 pt-4">
                 <Segments label="Club sections" className="mb-5 lg:max-w-xl" options={TABS} value={tab} onChange={setTab} />

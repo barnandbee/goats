@@ -7,9 +7,10 @@ html { background: #141614; }
 body { margin: 0; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; line-height: 1.35; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; }
 
 @layer components {
-  .title { @apply font-black leading-none; font-stretch: 116%; letter-spacing: -0.01em; text-wrap: balance; }
+  .title { @apply font-normal leading-none; font-family: 'Jersey 10', Archivo, sans-serif; text-wrap: balance; }
+  .pixel { image-rendering: pixelated; }
   .heading { @apply text-lg font-extrabold; }
-  .figure { @apply font-extrabold leading-none; font-stretch: 80%; }
+  .figure { @apply font-normal leading-none; font-family: 'Jersey 10', Archivo, sans-serif; }
   .choice { @apply text-left rounded-md bg-panel p-3 min-h-[44px] border-2 border-transparent transition-colors hover:border-line; }
   .choice[aria-pressed='true'] { @apply border-kit; }
   .field { @apply bg-panel border border-line rounded-md min-h-[44px] px-3 text-ink w-full; }

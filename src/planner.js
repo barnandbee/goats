@@ -61,13 +61,13 @@ export const getNeeds = (state) => {
     const needs = [];
     const fit = state.goats.filter(g => g.condition >= EXHAUSTED_BELOW);
     const exhibition = exhibitionToday(state);
-    if (exhibition && !state.competition) needs.push({ id: 'exhibition', title: `${exhibition.name} is today`, detail: 'Win it for new fans and a farming tool', action: 'Enter', competition: exhibition });
-    if (fit.length < 3) needs.push({ id: 'short', title: fit.length ? `Only ${plural(fit.length, 'goat')} fit to play` : 'No goats are fit to play', detail: 'You need three for a full team', action: 'Find goats', screen: 'herd', tab: 'market' });
-    state.goats.filter(isOverworked).forEach(g => needs.push({ id: `tired-${g.id}`, title: `${g.name} is at ${g.condition}%`, detail: `${state.farm.captainId === g.id ? 'Your captain' : 'This goat'} needs a lighter week`, action: 'Ease off', screen: 'training' }));
-    if ((state.farm.inventory?.farmingTools || 0) > 0) needs.push({ id: 'tools', title: `${plural(state.farm.inventory.farmingTools, 'farming tool')} to use`, detail: 'Each one improves three of a goat\'s stats', action: 'Use', screen: 'training' });
+    if (exhibition && !state.competition) needs.push({ id: 'exhibition', icon: 'trophy-goat-association-cup', title: `${exhibition.name} is today`, detail: 'Win it for new fans and a farming tool', action: 'Enter', competition: exhibition });
+    if (fit.length < 3) needs.push({ id: 'short', icon: 'condition', title: fit.length ? `Only ${plural(fit.length, 'goat')} fit to play` : 'No goats are fit to play', detail: 'You need three for a full team', action: 'Find goats', screen: 'herd', tab: 'market' });
+    state.goats.filter(isOverworked).forEach(g => needs.push({ id: `tired-${g.id}`, icon: 'resting', title: `${g.name} is at ${g.condition}%`, detail: `${state.farm.captainId === g.id ? 'Your captain' : 'This goat'} needs a lighter week`, action: 'Ease off', screen: 'training' }));
+    if ((state.farm.inventory?.farmingTools || 0) > 0) needs.push({ id: 'tools', icon: 'tool', title: `${plural(state.farm.inventory.farmingTools, 'farming tool')} to use`, detail: 'Each one improves three of a goat\'s stats', action: 'Use', screen: 'training' });
     const affordable = BUILDINGS.map(b => ({ ...b, level: state.farm.buildings[b.id] || 1 })).map(b => ({ ...b, cost: buildingCost(b.baseCost, b.level) }))
         .filter(b => b.level < 10 && b.cost <= state.money * 0.6).sort((a, b) => a.cost - b.cost)[0];
-    if (affordable) needs.push({ id: 'building', title: `You can improve the ${affordable.name.toLowerCase()}`, detail: `Level ${affordable.level + 1} costs ${money(affordable.cost)}`, action: 'View', screen: 'club', tab: 'buildings' });
+    if (affordable) needs.push({ id: 'building', icon: affordable.id, title: `You can improve the ${affordable.name.toLowerCase()}`, detail: `Level ${affordable.level + 1} costs ${money(affordable.cost)}`, action: 'View', screen: 'club', tab: 'buildings' });
     return needs.slice(0, 4);
 };
 

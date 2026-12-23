@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { House, ChartNoAxesColumn, Trophy, Shield } from 'lucide-react';
 
 import { beginMatch, playRound, endRound, planSwap } from './match';
 import { startCompetition, generateOpponentRoster, generateRivalMarketGoats } from './engine';
@@ -12,6 +11,8 @@ import { kitRgb, money, plural, shortDate, weekday } from './format';
 import { writeSave, readSave, SAVE_KEY, AUTOSAVE_KEY } from './save';
 
 import { useIsWide } from './useIsWide';
+import { KitContext } from './art/render';
+import { Badge, Icon } from './components/Art';
 import { Notification } from './components/Shared';
 import { RivalOfferModal, FormationModal, SeasonSummaryModal, SponsorshipModal, CaptainModal, DiceModal, WorldCupModal } from './components/Modals';
 import { StartScreen } from './screens/Start';
@@ -22,12 +23,11 @@ import { MatchesScreen } from './screens/Matches';
 import { ClubScreen } from './screens/Club';
 import { PreMatch, LiveMatch, MatchResult } from './screens/MatchDay';
 
-const HornsIcon = ({ size = 22 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 6c0 4 2 5 3 6l1 6 3 2 3-2 1-6c1-1 3-2 3-6" /><path d="M9 10c1-1 5-1 6 0" /></svg>;
-const NAV = [{ id: 'home', name: 'Home', icon: House }, { id: 'herd', name: 'Herd', icon: HornsIcon }, { id: 'training', name: 'Training', icon: ChartNoAxesColumn }, { id: 'matches', name: 'Matches', icon: Trophy }, { id: 'club', name: 'Club', icon: Shield }];
+const NAV = [{ id: 'home', name: 'Home' }, { id: 'herd', name: 'Herd' }, { id: 'training', name: 'Training' }, { id: 'matches', name: 'Matches' }, { id: 'club', name: 'Club' }];
 
-const NavButtons = ({ current, onOpen, wide }) => NAV.map(({ id, name, icon: Icon }) => (
-    <button key={id} type="button" data-nav={id} aria-current={current === id ? 'page' : undefined} onClick={() => onOpen(id)} className={`${wide ? 'min-h-[44px] px-3' : 'flex flex-col items-center justify-center gap-1 h-[60px] text-[13px]'} transition-colors ${current === id ? 'text-kit font-bold' : `${wide ? 'text-ink' : 'text-mute'} font-medium hover:text-ink`}`}>
-        {!wide && <Icon size={22} strokeWidth={1.8} />}{name}
+const NavButtons = ({ current, onOpen, wide }) => NAV.map(({ id, name }) => (
+    <button key={id} type="button" data-nav={id} aria-current={current === id ? 'page' : undefined} onClick={() => onOpen(id)} className={`${wide ? 'min-h-[44px] px-3 flex items-center gap-2' : 'flex flex-col items-center justify-center gap-1 h-[60px] text-[13px]'} transition-colors ${current === id ? 'text-kit font-bold' : `${wide ? 'text-ink' : 'text-mute'} font-medium hover:text-ink`}`}>
+        <Icon name={id} className={current === id ? '' : 'opacity-70'} />{name}
     </button>
 ));
 
@@ -260,14 +260,14 @@ export default function App() {
     const backTo = { home: 'home', herd: herdTab === 'market' ? 'market' : 'herd', training: 'training' }[screen] || 'herd';
 
     return (
-        <div className="min-h-dvh bg-ground text-ink" style={{ '--kit': kitRgb(gameState.farm.kitColor) }}>
+        <KitContext value={gameState.farm.kitColor || '#34D399'}><div className="min-h-dvh bg-ground text-ink" style={{ '--kit': kitRgb(gameState.farm.kitColor) }}>
             {wide ? (
                 <header className="sticky top-0 z-30 bg-deep border-b border-line"><div className="max-w-[1440px] mx-auto px-8 py-3 flex items-center gap-6">
-                    <strong className="title text-xl truncate">{gameState.farm.name}</strong><nav aria-label="Main" className="flex"><NavButtons current={screen} onOpen={open} wide /></nav>
+                    <strong className="title text-[26px] truncate flex items-center gap-2.5"><Badge name={gameState.farm.name} own size={36} />{gameState.farm.name}</strong><nav aria-label="Main" className="flex"><NavButtons current={screen} onOpen={open} wide /></nav>
                     <div className="ml-auto flex items-center gap-5 whitespace-nowrap"><span className="text-mute">{shortDate(gameState.date)}, season {gameState.league.seasonNumber}</span><strong>{money(gameState.money)}</strong><ContinueButton state={gameState} onContinue={handleContinue} wide /></div>
                 </div></header>
             ) : (
-                <header className="px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3 flex justify-between gap-3 text-sm"><strong className="truncate">{gameState.farm.name}</strong><span className="text-mute whitespace-nowrap">{screen === 'home' ? `${shortDate(gameState.date)}, season ${gameState.league.seasonNumber}` : `${shortDate(gameState.date)}, ${money(gameState.money)}`}</span></header>
+                <header className="px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3 flex justify-between gap-3 text-sm"><strong className="truncate flex items-center gap-2"><Badge name={gameState.farm.name} own />{gameState.farm.name}</strong><span className="text-mute whitespace-nowrap">{screen === 'home' ? `${shortDate(gameState.date)}, season ${gameState.league.seasonNumber}` : `${shortDate(gameState.date)}, ${money(gameState.money)}`}</span></header>
             )}
             <main className={wide ? 'max-w-[1440px] mx-auto px-8 py-7' : 'pb-[176px]'}>
                 {goat && <><GoatPage goat={goat} state={gameState} owned={!!owned} backTo={backTo} onBack={closeGoat} onTrain={() => open('training')} />{wide && <div className="max-w-md ml-auto pt-6">{actions}</div>}</>}
@@ -280,6 +280,6 @@ export default function App() {
                 </div>
             )}
             {toast}{dialog}
-        </div>
+        </div></KitContext>
     );
 }

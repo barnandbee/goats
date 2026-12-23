@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Section } from '../components/Shared';
+import { Badge, Icon, PageTitle } from '../components/Art';
 import { PastMatch } from './MatchDay';
 import { calcAWMP } from '../utils';
 import { leagueStructure } from '../constants';
@@ -20,7 +21,7 @@ export const LeagueTable = ({ table, farmName, margins = false }) => (
                 const mine = t.name === farmName ? 'bg-kit text-deep font-extrabold' : '';
                 return (
                     <tr key={t.id ?? t.name} className="[&:last-child>*]:border-0">
-                        <td className={`${cell} !text-left pl-1.5 ${mine}`}>{i + 1}</td><th scope="row" className={`${cell} !text-left ${mine || 'font-medium'}`}>{t.name}</th>
+                        <td className={`${cell} !text-left pl-1.5 ${mine}`}>{i + 1}</td><th scope="row" className={`${cell} !text-left ${mine || 'font-medium'}`}><span className="flex items-center gap-2"><Badge name={t.name} own={t.name === farmName} />{t.name}</span></th>
                         <td className={`${cell} ${mine}`}>{t.W}</td><td className={`${cell} ${mine}`}>{t.D}</td><td className={`${cell} ${mine}`}>{t.L}</td>
                         {margins && <td className={`${cell} hidden sm:table-cell ${mine || 'text-mute'}`}>{calcAWMP(t).toFixed(0)}%</td>}
                         <td className={`${cell} font-extrabold pr-1.5 ${mine}`}>{t.Pts}</td>
@@ -39,8 +40,8 @@ export const Results = ({ history, farmName }) => {
         <>
             <ul>
                 {history.map(m => {
-                    const row = 'w-full text-left grid grid-cols-[44px_minmax(0,1fr)_auto] gap-2 py-2';
-                    const content = <><strong className={m.result === 'W' ? 'text-kit' : 'text-mute'}>{RESULT[m.result]}</strong><span>{m.opponent} <span className="text-mute text-sm block">{m.competitionName}, {shortDate(m.date)}</span></span><strong className={`whitespace-nowrap ${m.report ? 'underline underline-offset-4' : ''}`}>{m.pScore} to {m.oScore}</strong></>;
+                    const row = 'w-full text-left grid grid-cols-[40px_24px_minmax(0,1fr)_auto] gap-2 py-2';
+                    const content = <><strong className={m.result === 'W' ? 'text-kit' : 'text-mute'}>{RESULT[m.result]}</strong><Badge name={m.opponent} /><span>{m.opponent} <span className="text-mute text-sm block">{m.competitionName}, {shortDate(m.date)}</span></span><strong className={`whitespace-nowrap ${m.report ? 'underline underline-offset-4' : ''}`}>{m.pScore} to {m.oScore}</strong></>;
                     return <li key={m.id} className="border-t border-line">{m.report ? <button type="button" className={`${row} hover:bg-panel`} onClick={() => setOpen(m)} data-past-match>{content}</button> : <div className={row}>{content}</div>}</li>;
                 })}
             </ul>
@@ -49,6 +50,7 @@ export const Results = ({ history, farmName }) => {
     );
 };
 
+const CUP_ICONS = { 'Goat Association Cup': 'trophy-goat-association-cup', 'Champions Bleat': 'trophy-european-champion', 'Goat World Cup': 'trophy-world-cup-winner' };
 const cupStatus = (state) => {
     const rows = [];
     const { nationalCup: cup, championsBleat: bleat, worldCup, league } = state;
@@ -70,7 +72,7 @@ export const MatchesScreen = ({ state, onEnterExhibition }) => {
 
     return (
         <div className="px-4 lg:px-0">
-            <h1 className="title text-4xl pt-1 pb-4">Matches</h1>
+            <PageTitle icon="matches" className="pt-1 pb-4">Matches</PageTitle>
             <div className="lg:grid lg:grid-cols-2 lg:gap-10 space-y-7 lg:space-y-0">
                 <div className="space-y-7">
                     {fixtures.length > 0 && (
@@ -78,7 +80,7 @@ export const MatchesScreen = ({ state, onEnterExhibition }) => {
                             {fixtures.map((f, i) => (
                                 <div key={f.id} className={`rounded-md px-3 py-2.5 ${i === 0 ? 'bg-kit text-deep' : 'bg-panel'} ${fixtures.length % 2 && i === 0 ? 'col-span-2' : ''}`}>
                                     <div className={`text-sm ${i === 0 ? 'font-semibold' : 'text-mute'}`}>{shortDate(f.date)}, {f.id === 'league' ? 'League' : `${f.competition} ${f.round?.toLowerCase()}`}</div>
-                                    <div className="text-lg leading-tight font-extrabold mt-1">{f.opponent}</div>
+                                    <div className="text-lg leading-tight font-extrabold mt-1.5 flex items-center gap-2"><Badge name={f.opponent} />{f.opponent}</div>
                                 </div>
                             ))}
                         </div>
@@ -96,7 +98,7 @@ export const MatchesScreen = ({ state, onEnterExhibition }) => {
                             {history.length > 5 && <Button kind="quiet" className="w-full mt-2" onClick={() => setAllResults(!allResults)}>{allResults ? 'Show fewer' : `Show all ${history.length}`}</Button>}
                         </Section>
                     )}
-                    <Section title="Cups">{cupStatus(state).map(([name, status]) => <div key={name} className="flex justify-between gap-3 py-2 border-t border-line"><span className="font-bold">{name}</span><span className="text-mute text-right">{status}</span></div>)}</Section>
+                    <Section title="Cups">{cupStatus(state).map(([name, status]) => <div key={name} className="flex justify-between gap-3 py-2 border-t border-line"><span className="font-bold flex items-center gap-2"><Icon name={CUP_ICONS[name]} />{name}</span><span className="text-mute text-right">{status}</span></div>)}</Section>
                     <Section title="Exhibitions">
                         {upcoming.length === 0 && <p className="text-mute border-t border-line pt-2">None left this season.</p>}
                         {upcoming.map(c => (

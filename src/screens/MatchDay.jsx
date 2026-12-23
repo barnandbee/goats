@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { Button, Fitness, FullScreen, GoatOption, Segments, Sheet } from '../components/Shared';
+import { Badge, Face, Icon, Pundit } from '../components/Art';
+import { clubColour } from '../art/badge';
 import { EXHAUSTED_BELOW, getAbility, goatPower } from '../rules';
 import { APPROACHES, TALKS, getBench, isBold, isLastRound, liveCondition, matchScore, reaction, roleOfSlot, scoutOpponent, slotsFor, talkEffect } from '../match';
 import { EVENTS } from '../commentary';
@@ -25,7 +27,7 @@ const Rounds = ({ stats, report }) => (
     <ol className="grid grid-cols-3 gap-2" data-rounds>
         {stats.map((k, i) => (
             <li key={k} className="bg-panel rounded-md p-2.5 min-w-0">
-                <span className="block text-[13px] text-mute">Round {i + 1}</span><strong className="block leading-tight mt-0.5">{EVENTS[k]}</strong><span className="block text-sm text-mute">{STAT_NAMES[k] || k}</span>
+                <span className="flex justify-between text-[13px] text-mute">Round {i + 1}</span><Icon name={k} size={48} className="my-1.5" /><strong className="block leading-tight">{EVENTS[k]}</strong><span className="block text-sm text-mute">{STAT_NAMES[k] || k}</span>
                 {report?.strong === k && <span className="block text-[13px] font-bold mt-1">Their best</span>}{report?.weak === k && <span className="block text-[13px] font-bold text-kit mt-1">Their worst</span>}
             </li>
         ))}
@@ -42,8 +44,8 @@ const OpponentReport = ({ state, details }) => {
             {row && <p className="pb-2">{row.P ? <>They are <strong>{ordinal(place + 1)}</strong> in the league: {row.W} won, {row.D} drawn, {row.L} lost.</> : 'Their first league match of the season too.'}</p>}
             <ul>
                 {roster.map((g, i) => (
-                    <li key={i} className="grid grid-cols-[40px_minmax(0,1fr)] gap-3 items-center py-2.5 border-t border-line">
-                        <span className="figure text-3xl">{Math.round(getAbility(g))}</span>
+                    <li key={i} className="grid grid-cols-[52px_minmax(0,1fr)] gap-3 items-center py-2.5 border-t border-line">
+                        <Face goat={g} kit={clubColour(details.opponentName)} rated />
                         <span><strong>{g.name}</strong>{roster.length > 1 && g === best && <span className="text-mute"> is the one to watch</span>}
                             <span className="flex flex-wrap gap-x-3 text-sm text-mute">{g.assignedRole !== 'solo' && roster.length > 1 && <span>{tacticalRoles[g.assignedRole]?.name}</span>}{scout.stats && details.keyAttributes.map(k => <span key={k}>{k === 'condition' ? 'FIT' : k} <strong className="text-ink">{statOf(g, k)}</strong></span>)}</span></span>
                     </li>
@@ -87,7 +89,7 @@ export const PreMatch = ({ state, goats, wide, onStart, onSkip, onForfeit, onClo
     const chosen = slots.filter(s => lineup[s]).length;
     const short = chosen > 0 && chosen < slots.length ? ` with ${chosen}` : '';
     const report = scoutOpponent(details, state.herder.stats?.scouting);
-    const heading = <><p className="text-sm font-semibold">{details.title}</p><h2 className="title !leading-[.95] break-words pt-1" style={nameSize(details.opponentName, wide ? 44 : 34, wide ? '560px' : '100vw - 84px')}>{details.opponentName}</h2></>;
+    const heading = <div className="flex items-center gap-3.5"><Badge name={details.opponentName} size={72} /><div className="min-w-0"><p className="text-sm font-semibold">{details.title}</p><h2 className="title !leading-[.8] break-words pt-1" style={nameSize(details.opponentName, wide ? 60 : 46, wide ? '560px' : '100vw - 170px')}>{details.opponentName}</h2></div></div>;
 
     if (step === 'talk') {
         const team = slots.map(s => lineup[s]).filter(Boolean);
@@ -102,7 +104,7 @@ export const PreMatch = ({ state, goats, wide, onStart, onSkip, onForfeit, onClo
                     </div>
                     <div>
                         <h3 className="heading pb-2">In the shed</h3>
-                        <ul>{team.map(g => <li key={g.id} className="py-2 border-t border-line flex justify-between gap-3"><span><strong>{g.name}</strong><span className="block text-sm text-mute">{[isBold(g) ? 'Bold' : 'Not the boldest', ...(g.traits || []).map(t => t.name)].join(', ')}</span></span><span className="text-right"><strong>{g.morale}%</strong> morale</span></li>)}</ul>
+                        <ul>{team.map(g => <li key={g.id} className="py-2 border-t border-line flex items-center gap-3"><Face goat={g} /><span className="flex-1"><strong>{g.name}</strong><span className="block text-sm text-mute">{[isBold(g) ? 'Bold' : 'Not the boldest', ...(g.traits || []).map(t => t.name)].join(', ')}</span></span><span className="text-right"><strong>{g.morale}%</strong> morale</span></li>)}</ul>
                         <h3 className="heading pt-5 pb-2">Round 1: {EVENTS[stats[0]].toLowerCase()}</h3>
                         <ApproachPicker value={approach} onChange={setApproach} />
                     </div>
@@ -126,7 +128,7 @@ export const PreMatch = ({ state, goats, wide, onStart, onSkip, onForfeit, onClo
                     <div>
                         <div className="flex justify-between items-center gap-3 pb-2"><h3 className="heading">Your line-up</h3>{fit.length > 0 && <button type="button" className="font-bold underline min-h-[44px]" onClick={pickBest} data-pick-best>Pick for me</button>}</div>
                         <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
-                            {slots.map(s => <button key={s} type="button" data-slot={s} aria-pressed={active === s} onClick={() => setActive(s)} className="choice !p-2.5 min-h-[84px] flex flex-col justify-between"><span className="text-[13px] text-mute">{slots.length > 1 ? roleOfSlot(s).name : 'Your goat'}</span><span className={`font-bold leading-tight break-words ${lineup[s] ? '' : 'text-mute'}`}>{lineup[s]?.name || 'Empty'}</span></button>)}
+                            {slots.map(s => <button key={s} type="button" data-slot={s} aria-pressed={active === s} onClick={() => setActive(s)} className="choice !p-2 min-h-[112px] flex flex-col justify-between gap-1.5"><span className="text-[13px] text-mute">{slots.length > 1 ? roleOfSlot(s).name : 'Your goat'}</span>{lineup[s] ? <Face goat={lineup[s]} /> : <Icon name={roleOfSlot(s).id === 'solo' ? 'herd' : roleOfSlot(s).id} size={48} className="opacity-40" />}<span className={`text-sm font-bold leading-tight break-words ${lineup[s] ? '' : 'text-mute'}`}>{lineup[s]?.name || 'Empty'}</span></button>)}
                         </div>
                         <p className="text-sm text-mute py-3">{active.endsWith('solo') ? 'One goat plays every round.' : `${roleOfSlot(active).name}: ${roleOfSlot(active).desc}.`} The rest are your bench.</p>
                         <div className="space-y-2" data-roster>
@@ -154,8 +156,8 @@ export const PreMatch = ({ state, goats, wide, onStart, onSkip, onForfeit, onClo
 const Scoreboard = ({ home, away, p, o, children }) => (
     <div className="bg-kit text-deep rounded-md p-3 sm:p-4">
         <div className="grid grid-cols-2 gap-x-3 gap-y-1 items-end">
-            <div className="font-bold leading-tight">{home}</div><div className="font-bold leading-tight text-right">{away}</div>
-            <div className="figure text-6xl lg:text-7xl" data-score>{p}</div><div className="figure text-6xl lg:text-7xl text-right" data-score>{o}</div>
+            <div className="font-bold leading-tight flex items-center gap-2.5"><Badge name={home} own size={48} />{home}</div><div className="font-bold leading-tight text-right flex items-center justify-end gap-2.5">{away}<Badge name={away} size={48} /></div>
+            <div className="figure text-[80px] lg:text-[96px]" data-score>{p}</div><div className="figure text-[80px] lg:text-[96px] text-right" data-score>{o}</div>
         </div>
         {children}
     </div>
@@ -165,25 +167,28 @@ const ShareBar = ({ p, o }) => <div className="h-2 rounded-sm bg-deep/25 mt-3 ov
 
 const RoundStrip = ({ stats, rounds, current }) => (
     <ol className="grid gap-2 pt-2" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
-        {stats.map((k, i) => <li key={k} className={`rounded-md px-2.5 py-2 text-sm ${i === current ? 'bg-line' : 'bg-panel'}`}><span className="block font-bold leading-tight">{EVENTS[k]}</span><span className="text-mute">{rounds[i] ? `${rounds[i][0]} to ${rounds[i][1]}` : STAT_NAMES[k] || k}</span></li>)}
+        {stats.map((k, i) => <li key={k} className={`rounded-md px-2.5 py-2 text-sm ${i === current ? 'bg-line' : 'bg-panel'}`}><Icon name={k} className="mb-1" /><span className="block font-bold leading-tight">{EVENTS[k]}</span><span className="text-mute">{rounds[i] ? `${rounds[i][0]} to ${rounds[i][1]}` : STAT_NAMES[k] || k}</span></li>)}
     </ol>
 );
 
 // The two line-ups against each other, with points filling up as the round goes on
-const Duels = ({ round, p, o }) => {
+const Duels = ({ round, p, o, away }) => {
     const rows = Math.max(round.mine.length, round.theirs.length); const top = Math.max(1, ...round.mine.map(g => g.score), ...round.theirs.map(g => g.score));
     const side = (g, share, right) => g && (
-        <div className={right ? 'text-right' : ''}>
-            <div className={`flex justify-between gap-2 items-baseline ${right ? 'flex-row-reverse' : ''}`}><span className="text-sm font-bold leading-tight break-words min-w-0">{g.name}</span><span className="figure text-xl">{Math.round(g.score * share)}</span></div>
-            <div className={`h-2 bg-line rounded-sm overflow-hidden mt-1 flex ${right ? 'justify-end' : ''}`}><div className={`h-full transition-[width] duration-700 ${right ? 'bg-ink' : 'bg-kit'}`} style={{ width: `${(100 * g.score * share) / top}%` }} /></div>
+        <div className={`flex items-center gap-2 ${right ? 'flex-row-reverse text-right' : ''}`}>
+            <Face goat={g} kit={right ? clubColour(away) : undefined} />
+            <div className="flex-1 min-w-0">
+                <div className="text-[13px] sm:text-sm font-bold leading-tight">{g.name}</div>
+                <div className={`flex items-center gap-2 mt-0.5 ${right ? 'flex-row-reverse' : ''}`}><span className="figure text-[26px]">{Math.round(g.score * share)}</span><div className={`h-2 flex-1 bg-line rounded-sm overflow-hidden flex ${right ? 'justify-end' : ''}`}><div className={`h-full transition-[width] duration-700 ${right ? 'bg-ink' : 'bg-kit'}`} style={{ width: `${(100 * g.score * share) / top}%` }} /></div></div>
+            </div>
         </div>
     );
-    return <div className="space-y-3 py-4" data-duels>{Array.from({ length: rows }, (_, i) => <div key={i} className="grid grid-cols-2 gap-4 items-end"><div>{side(round.mine[i], p, false)}</div><div>{side(round.theirs[i], o, true)}</div></div>)}</div>;
+    return <div className="space-y-3 py-4" data-duels>{Array.from({ length: rows }, (_, i) => <div key={i} className="grid grid-cols-2 gap-3 items-center"><div>{side(round.mine[i], p, false)}</div><div>{side(round.theirs[i], o, true)}</div></div>)}</div>;
 };
 
 const Commentary = ({ lines }) => (
     <ol role="log" aria-label="Commentary" className="space-y-3" data-commentary>
-        {[...lines].reverse().map((l, i) => <li key={lines.length - i} className={i === 0 ? 'rise text-xl lg:text-[28px] leading-snug font-medium lg:pb-3' : 'text-mute'}><strong className={`block text-[13px] ${l.who === 'Nan' ? 'text-kit' : i === 0 ? 'text-ink' : 'text-mute'}`}>{l.who}</strong>{l.text}</li>)}
+        {[...lines].reverse().map((l, i) => <li key={lines.length - i} className={`flex gap-3 ${i === 0 ? 'rise text-xl lg:text-[28px] leading-snug font-medium lg:pb-3' : 'text-mute'}`}><Pundit name={l.who} size={i === 0 ? 48 : 32} /><span><strong className={`block text-[13px] ${l.who === 'Nan' ? 'text-kit' : i === 0 ? 'text-ink' : 'text-mute'}`}>{l.who}</strong>{l.text}</span></li>)}
     </ol>
 );
 
@@ -197,7 +202,7 @@ const Break = ({ state, goats, approach, setApproach, onPlanSwap }) => {
     const power = (g, slot) => goatPower({ ...g, condition: liveCondition(live, g) }, [stat], roleOfSlot(slot).bonuses);
     return (
         <div data-break>
-            <h3 className="title text-2xl pt-5">{EVENTS[stat]}</h3><p className="text-mute pt-1 pb-3">Round {live.rounds.length + 1} tests {statName(stat)}.</p>
+            <div className="flex items-center gap-3 pt-5 pb-3"><Icon name={stat} size={48} /><div><h3 className="title text-[32px]">{EVENTS[stat]}</h3><p className="text-mute pt-1">Round {live.rounds.length + 1} tests {statName(stat)}.</p></div></div>
             <ApproachPicker value={approach} onChange={setApproach} />
             <h3 className="heading pt-5 pb-1">Your goats</h3>
             <p className="text-sm text-mute pb-2">{bench.length ? 'One swap before each round. A goat that comes off stays off.' : 'Nobody on the bench is fit to come on.'}</p>
@@ -206,12 +211,12 @@ const Break = ({ state, goats, approach, setApproach, onPlanSwap }) => {
                     const coming = swap?.slot === slot; const goat = byId(coming ? swap.on : id); const mood = reaction(talkEffect(goat, live.talk));
                     return (
                         <li key={slot} className="border-t border-line py-2.5">
-                            <div className="flex justify-between items-center gap-3">
-                                <span className="min-w-0"><strong>{goat.name}</strong>{coming && <span className="text-kit font-bold"> on for {byId(id).name}</span>}{numbers(goat)}<span className="block text-sm text-mute">{[role(slot), live.talk && `${mood} by the team talk`].filter(Boolean).join('. ')}</span></span>
+                            <div className="flex items-center gap-3">
+                                <Face goat={goat} /><span className="min-w-0 flex-1"><strong>{goat.name}</strong>{coming && <span className="text-kit font-bold"> on for {byId(id).name}</span>}{numbers(goat)}<span className="block text-sm text-mute">{[role(slot), live.talk && `${mood} by the team talk`].filter(Boolean).join('. ')}</span></span>
                                 {coming ? <Button kind="quiet" onClick={() => onPlanSwap(null)} data-undo-swap>Undo</Button>
                                     : bench.length > 0 && !swap && <Button kind="quiet" aria-expanded={open === slot} onClick={() => setOpen(open === slot ? null : slot)} data-swap={slot}><span className="flex items-center gap-2"><ArrowLeftRight size={16} aria-hidden="true" />Swap</span></Button>}
                             </div>
-                            {open === slot && !swap && <div className="space-y-2 pt-2.5" data-bench>{[...bench].sort((a, b) => power(b, slot) - power(a, slot)).map(g => <button key={g.id} type="button" className="choice w-full" data-sub={g.name} onClick={() => { onPlanSwap(slot, g.id); setOpen(null); }}><strong className="block">{g.name}</strong>{numbers(g)}</button>)}</div>}
+                            {open === slot && !swap && <div className="space-y-2 pt-2.5" data-bench>{[...bench].sort((a, b) => power(b, slot) - power(a, slot)).map(g => <button key={g.id} type="button" className="choice w-full flex items-center gap-3" data-sub={g.name} onClick={() => { onPlanSwap(slot, g.id); setOpen(null); }}><Face goat={g} /><span><strong className="block">{g.name}</strong>{numbers(g)}</span></button>)}</div>}
                         </li>
                     );
                 })}
@@ -252,7 +257,7 @@ export const LiveMatch = ({ state, goats, onRoundOver, onNextRound, onPlanSwap, 
                 <div>
                     <Scoreboard home={farm.name} away={details.opponentName} p={p} o={o}><ShareBar p={p} o={o} /></Scoreboard>
                     <RoundStrip stats={stats} rounds={finished} current={playing ? count - 1 : count} />
-                    {playing ? <Duels round={round} p={now.p} o={now.o} /> : <Break state={state} goats={goats} approach={approach} setApproach={setApproach} onPlanSwap={onPlanSwap} />}
+                    {playing ? <Duels round={round} p={now.p} o={now.o} away={details.opponentName} /> : <Break state={state} goats={goats} approach={approach} setApproach={setApproach} onPlanSwap={onPlanSwap} />}
                 </div>
                 <div className="border-t border-line pt-4 lg:border-0 lg:pt-0"><Commentary lines={heard} /></div>
             </div>
@@ -262,21 +267,21 @@ export const LiveMatch = ({ state, goats, onRoundOver, onNextRound, onPlanSwap, 
 
 // ---------- Afterwards ----------
 
-const Ratings = ({ title, goats, best }) => (
-    <div><h3 className="heading pb-1">{title}</h3><ul>{goats.map((g, i) => <li key={i} className="flex justify-between gap-3 py-2 border-t border-line"><span className={best === g.name ? 'font-bold' : ''}>{g.name}</span><strong className={`figure text-xl ${best === g.name ? 'text-kit' : ''}`}>{g.rating.toFixed(1)}</strong></li>)}</ul></div>
+const Ratings = ({ title, goats, best, kit }) => (
+    <div><h3 className="heading pb-1">{title}</h3><ul>{goats.map((g, i) => <li key={i} className="flex items-center gap-3 py-2 border-t border-line"><Face goat={g} kit={kit} size={32} /><span className={`flex-1 ${best === g.name ? 'font-bold' : ''}`}>{g.name}</span><strong className={`figure text-[26px] ${best === g.name ? 'text-kit' : ''}`}>{g.rating.toFixed(1)}</strong></li>)}</ul></div>
 );
 const Report = ({ report, home, away }) => (
     <div data-report>
-        <p className="py-4"><strong className="text-kit">Goat of the match:</strong> <strong>{report.best.name}</strong>, {report.best.rating.toFixed(1)}{report.best.ours ? '' : `, for ${away}`}</p>
-        <table className="w-full mb-5"><tbody>{report.stats.map((k, i) => { const [p, o] = report.rounds[i]; return <tr key={k} className="border-t border-line"><th scope="row" className="text-left font-medium py-2">{EVENTS[k]} <span className="text-mute text-sm">{statName(k)}</span></th><td className={`text-right w-14 ${p >= o ? 'font-extrabold' : 'text-mute'}`}>{p}</td><td className={`text-right w-14 ${o >= p ? 'font-extrabold' : 'text-mute'}`}>{o}</td></tr>; })}</tbody></table>
-        <div className="grid sm:grid-cols-2 gap-6"><Ratings title={home} goats={report.mine} best={report.best.ours ? report.best.name : null} /><Ratings title={away} goats={report.theirs} best={report.best.ours ? null : report.best.name} /></div>
+        <div className="py-4 flex items-center gap-4"><Face goat={report.best} kit={report.best.ours ? undefined : clubColour(away)} size={96} /><div><div className="font-bold text-kit">Goat of the match</div><div className="title text-[32px] mt-1">{report.best.name}</div><div className="text-mute mt-1">{report.best.rating.toFixed(1)} for {report.best.ours ? home : away}</div></div></div>
+        <table className="w-full mb-5"><tbody>{report.stats.map((k, i) => { const [p, o] = report.rounds[i]; return <tr key={k} className="border-t border-line"><th scope="row" className="text-left font-medium py-2"><Icon name={k} className="inline-block mr-2 align-middle" />{EVENTS[k]} <span className="text-mute text-sm">{statName(k)}</span></th><td className={`text-right w-14 ${p >= o ? 'font-extrabold' : 'text-mute'}`}>{p}</td><td className={`text-right w-14 ${o >= p ? 'font-extrabold' : 'text-mute'}`}>{o}</td></tr>; })}</tbody></table>
+        <div className="grid sm:grid-cols-2 gap-6"><Ratings title={home} goats={report.mine} best={report.best.ours ? report.best.name : null} /><Ratings title={away} kit={clubColour(away)} goats={report.theirs} best={report.best.ours ? null : report.best.name} /></div>
     </div>
 );
 
 export const MatchResult = ({ state, onFinish }) => {
     const { competition, farm } = state; const { win, pScore, oScore, report } = competition.matchResult; const { details } = competition;
     return (
-        <FullScreen name="result" narrow label="Result" heading={<><h2 className="title text-4xl">{win === 'player' ? 'Won' : win === 'draw' ? 'Drew' : 'Lost'}</h2><p className="text-mute pt-2">{verdict(win, pScore, oScore)}</p></>}
+        <FullScreen name="result" narrow label="Result" heading={<div className="flex items-center gap-4"><Icon name={win === 'player' ? 'matches' : win === 'draw' ? 'award-balancing-act' : 'trophy-wooden-spoon'} size={72} /><div><h2 className="title text-[48px]">{win === 'player' ? 'Won' : win === 'draw' ? 'Drew' : 'Lost'}</h2><p className="text-mute pt-2">{verdict(win, pScore, oScore)}</p></div></div>}
             footer={<Button kind="main" className="flex-1" onClick={onFinish}>Carry on</Button>}>
             <Scoreboard home={farm.name} away={details.opponentName} p={pScore} o={oScore} />
             {win === 'player' && pScore === oScore && <p className="pt-3">Level on points. The judges preferred your goats' manners, so you go through.</p>}

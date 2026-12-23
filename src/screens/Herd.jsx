@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Button, Fact, Fitness, GoatTags, GrowthBar, Segments } from '../components/Shared';
+import { Face, PageTitle } from '../components/Art';
+import { NO_CLUB } from '../art/render';
 import { getAbility, getPotentialRange, quickSalePrice, FULL_KNOWLEDGE, INTENSITIES, MATCH_STATS, PRODUCTION_STATS, TRAIT_EFFECTS } from '../rules';
 import { trainingRegimes } from '../constants';
 import { money, describeGains, plural, nameSize, STAT_NAMES, potentialText } from '../format';
@@ -9,10 +11,10 @@ const SORTS = [
     { id: 'condition', name: 'Fitness', by: g => g.condition }, { id: 'value', name: 'Value', by: g => g.value }, { id: 'age', name: 'Youngest', by: g => -g.age }
 ];
 
-const GoatCard = ({ goat, captainId, onSelect, children }) => (
+const GoatCard = ({ goat, kit, captainId, onSelect, children }) => (
     <div className="border-t border-line lg:border lg:rounded-md" data-goat={goat.name}>
-        <button type="button" onClick={() => onSelect(goat)} className="w-full text-left grid grid-cols-[50px_minmax(0,1fr)] gap-3 py-3 lg:px-4 hover:bg-panel transition-colors">
-            <span className="figure text-[38px] self-center">{Math.round(getAbility(goat))}</span>
+        <button type="button" onClick={() => onSelect(goat)} className="w-full text-left grid grid-cols-[64px_minmax(0,1fr)] gap-3.5 py-3 lg:px-4 hover:bg-panel transition-colors">
+            <Face goat={goat} kit={kit} size={64} rated />
             <span className="flex flex-col gap-1.5">
                 <span className="flex justify-between gap-2"><span className="font-bold text-base flex flex-wrap items-center gap-x-1.5 gap-y-1">{goat.name} <GoatTags goat={goat} captainId={captainId} /></span><span className="text-mute whitespace-nowrap">age {goat.age}</span></span>
                 <GrowthBar goat={goat} />
@@ -32,7 +34,7 @@ export const HerdScreen = ({ state, tab, setTab, rivalGoats, onSelectGoat, onBuy
     return (
         <div className="px-4 lg:px-0">
             <div className="lg:flex lg:justify-between lg:items-end lg:gap-8 pb-3">
-                <h1 className="title text-4xl pt-1 pb-4 lg:pb-0">Herd</h1>
+                <PageTitle icon="herd" className="pt-1 pb-4 lg:pb-0">Herd</PageTitle>
                 <Segments label="Herd or market" className="lg:w-80" value={tab} onChange={setTab} options={[{ id: 'mine', name: 'My herd' }, { id: 'market', name: 'Market' }]} />
             </div>
             {market && <Segments label="Where goats come from" className="mb-3 lg:max-w-md" value={source} onChange={setSource} options={[{ id: 'free', name: 'Free agents' }, { id: 'rival', name: 'Rival clubs' }]} />}
@@ -46,7 +48,7 @@ export const HerdScreen = ({ state, tab, setTab, rivalGoats, onSelectGoat, onBuy
             {goats.length === 0 && <p className="border-t border-line py-6 text-mute">{market ? 'No goats for sale today.' : 'Your herd is empty. The field is very quiet.'}</p>}
             <div className="lg:grid lg:grid-cols-2 lg:gap-3" data-goat-list>
                 {goats.map(g => (
-                    <GoatCard key={g.id} goat={g} captainId={market ? null : state.farm.captainId} onSelect={onSelectGoat}>
+                    <GoatCard key={g.id} goat={g} kit={market ? NO_CLUB : undefined} captainId={market ? null : state.farm.captainId} onSelect={onSelectGoat}>
                         {market && <div className="pb-3 lg:px-4"><Button kind={state.money >= g.value ? 'kit' : 'quiet'} disabled={state.money < g.value} onClick={() => onBuy(g)} className="w-full" data-buy>{state.money >= g.value ? `Buy for ${money(g.value)}` : `${money(g.value - state.money)} short`}</Button></div>}
                     </GoatCard>
                 ))}
@@ -81,8 +83,9 @@ export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
         <article className="px-4 lg:px-0" data-goat-page={goat.name}>
             <div className="flex justify-between items-center"><button type="button" onClick={onBack} className="min-h-[44px] font-bold hover:text-kit" data-back>Back to {backTo}</button>{goat.youth && <span className="text-sm text-mute">Academy goat</span>}</div>
             <div className="flex justify-between items-end gap-3 pt-1 pb-2">
-                <div><h1 className="title !leading-[.95] break-words" style={nameSize(goat.name, 38, '100vw - 110px')}>{goat.name}</h1><div className="flex gap-1.5 mt-2 empty:hidden"><GoatTags goat={goat} captainId={owned ? state.farm.captainId : null} /></div></div>
-                <div className="text-right"><span className="figure text-[52px]" aria-label={`Ability ${Math.round(getAbility(goat))} out of 50`}>{Math.round(getAbility(goat))}</span></div>
+                <Face goat={goat} kit={owned ? undefined : NO_CLUB} size={96} />
+                <div className="flex-1 min-w-0"><h1 className="title !leading-[.8] break-words" style={nameSize(goat.name, 52, '100vw - 210px')}>{goat.name}</h1><div className="flex gap-1.5 mt-2 empty:hidden"><GoatTags goat={goat} captainId={owned ? state.farm.captainId : null} /></div></div>
+                <div className="text-right"><span className="figure text-[64px]" aria-label={`Ability ${Math.round(getAbility(goat))} out of 50`}>{Math.round(getAbility(goat))}</span></div>
             </div>
             <div className="lg:grid lg:grid-cols-2 lg:gap-10">
                 <div><StatWheel goat={goat} /><p className="text-[13px] text-mute text-center pb-3">Out of 50. The dashed line is this goat's average.</p></div>

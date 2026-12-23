@@ -1,4 +1,5 @@
 import { GrowthBar, Section, Fitness } from '../components/Shared';
+import { Badge, Face, Icon } from '../components/Art';
 import { LeagueTable, Results } from './Matches';
 import { getAbility } from '../rules';
 import { getFixtures, getNeeds, sortTable, bestThree, averageAbility, isMatchPending, daysBetween } from '../planner';
@@ -46,7 +47,7 @@ const NextMatch = ({ state, wide, onOpenMatches }) => {
     const match = pending
         ? { id: pending.id, competition: pending.details.title, round: null, opponent: pending.details.opponentName, strength: pending.details.opponentRoster ? averageAbility(pending.details.opponentRoster) : null }
         : fixture;
-    if (!match) return <section className="bg-kit text-deep px-4 py-6 lg:rounded-lg lg:p-7"><h1 className="title text-[40px]">Season over</h1><p className="mt-2 font-semibold">The board is counting the hay.</p></section>;
+    if (!match) return <section className="bg-kit text-deep px-4 py-6 lg:rounded-lg lg:p-7"><h1 className="title text-[52px]">Season over</h1><p className="mt-2 font-semibold">The board is counting the hay.</p></section>;
     const days = pending ? 0 : daysBetween(state.date, match.date);
     const squad = match.id === 'worldCup' ? state.goats.filter(g => state.worldCup.playerSquadIds.includes(g.id)) : state.goats;
     return (
@@ -55,7 +56,7 @@ const NextMatch = ({ state, wide, onOpenMatches }) => {
                 <span>{pending ? 'Today' : days === 1 ? 'Tomorrow' : `${weekday(match.date)}, ${plural(days, 'day')}`}</span>
                 <span className="text-right">{match.round ? `${match.competition}, ${match.round.toLowerCase()}` : match.competition}</span>
             </div>
-            <h1 className="title !leading-[.92] break-words" style={nameSize(match.opponent, 50, wide ? '284px' : undefined)}>{match.opponent}</h1>
+            <div className="flex items-center gap-3.5"><Badge name={match.opponent} size={72} /><h1 className="title !leading-[.8] break-words min-w-0" style={nameSize(match.opponent, 54, wide ? '210px' : '100vw - 122px')}>{match.opponent}</h1></div>
             <p className="text-base font-semibold">{describeStakes(state, match)}</p>
             <div className="flex flex-col gap-1.5">
                 {squad.length > 0 && <Bar label="Your best three" value={averageAbility(bestThree(squad))} solid />}
@@ -72,7 +73,7 @@ const HerdTable = ({ goats, captainId, onSelectGoat }) => (
         <tbody>
             {[...goats].sort((a, b) => getAbility(b) - getAbility(a)).map(g => (
                 <tr key={g.id} className="border-b border-line last:border-0">
-                    <th scope="row" className="py-1 pr-3"><button type="button" onClick={() => onSelectGoat(g)} className="font-bold text-left min-h-[44px] hover:text-kit">{g.name}{captainId === g.id && ' (C)'}</button></th>
+                    <th scope="row" className="py-1 pr-3"><button type="button" onClick={() => onSelectGoat(g)} className="font-bold text-left min-h-[44px] hover:text-kit flex items-center gap-2.5"><Face goat={g} size={32} />{g.name}{captainId === g.id && ' (C)'}</button></th>
                     <td className="pr-3">{g.age}</td><td className="pr-3 text-xl font-extrabold">{Math.round(getAbility(g))}</td>
                     <td className="pr-3"><GrowthBar goat={g} /><div className="text-[13px] text-mute mt-1">{potentialText(g)}</div></td>
                     <td className="pr-3 whitespace-nowrap"><Fitness value={g.condition} /></td><td className="text-right">{money(g.value)}</td>
@@ -91,7 +92,8 @@ export const Home = ({ state, wide, stopNote, onOpen, onSelectGoat, onEnterExhib
         <Section title="Needs you" side={needs.length ? null : 'Nothing right now'}>
             {stopNote && <p className="py-2.5 border-t border-line font-bold" data-stop-note>{stopNote}</p>}
             {needs.map(n => (
-                <button key={n.id} type="button" data-need={n.id} onClick={() => (n.competition ? onEnterExhibition(n.competition) : onOpen(n.screen, n.tab))} className="w-full text-left grid grid-cols-[minmax(0,1fr)_auto] gap-3.5 items-center py-2.5 border-t border-line group">
+                <button key={n.id} type="button" data-need={n.id} onClick={() => (n.competition ? onEnterExhibition(n.competition) : onOpen(n.screen, n.tab))} className="w-full text-left grid grid-cols-[32px_minmax(0,1fr)_auto] gap-3 items-center py-2.5 border-t border-line group">
+                    <Icon name={n.icon} size={32} />
                     <span><span className="block font-bold">{n.title}</span><span className="block text-sm text-mute">{n.detail}</span></span>
                     <span className="text-sm font-bold text-kit group-hover:underline">{n.action}</span>
                 </button>
@@ -100,7 +102,7 @@ export const Home = ({ state, wide, stopNote, onOpen, onSelectGoat, onEnterExhib
     );
     const club = (
         <div className="border-y border-line py-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-mute">
-            <span>Money <strong className="text-ink">{money(state.money)}</strong></span><span>Fans <strong className="text-ink">{state.following.fans.toLocaleString('en-US')}</strong></span><span>Herd <strong className="text-ink">{state.goats.length}</strong></span>
+            <span className="flex items-center gap-1.5"><Icon name="money" /><span className="sr-only">Money </span><strong className="text-ink">{money(state.money)}</strong></span><span className="flex items-center gap-1.5"><Icon name="fans" /><strong className="text-ink">{state.following.fans.toLocaleString('en-US')}</strong> fans</span><span className="flex items-center gap-1.5"><Icon name="herd" /><strong className="text-ink">{state.goats.length}</strong> goats</span>
         </div>
     );
     const newsList = (

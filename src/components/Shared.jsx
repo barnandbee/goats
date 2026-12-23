@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { Face, Icon } from './Art';
 import { getAbility, getPotentialRange, isWonderKid } from '../rules';
 
 const BUTTONS = {
@@ -40,8 +41,8 @@ export const Fitness = ({ value }) => <span className="whitespace-nowrap"><stron
 
 // A goat you can pick from a list
 export const GoatOption = ({ goat, on, captainId, disabled, onPick, children }) => (
-    <button type="button" data-goat-option={goat.name} aria-pressed={on} disabled={disabled} onClick={onPick} className="choice w-full grid grid-cols-[40px_minmax(0,1fr)] gap-3 items-center disabled:opacity-40 disabled:cursor-not-allowed">
-        <span className="figure text-3xl">{Math.round(getAbility(goat))}</span>
+    <button type="button" data-goat-option={goat.name} aria-pressed={on} disabled={disabled} onClick={onPick} className="choice w-full grid grid-cols-[52px_minmax(0,1fr)] gap-3 items-center disabled:opacity-40 disabled:cursor-not-allowed">
+        <Face goat={goat} rated />
         <span className="block"><span className="font-bold flex flex-wrap gap-x-1.5 items-center">{goat.name} <GoatTags goat={goat} captainId={captainId} /></span>{children}</span>
     </button>
 );
@@ -75,13 +76,13 @@ const CloseButton = ({ onClose }) => <button type="button" onClick={onClose} ari
 const FOOTER = 'bg-deep border-t border-line px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6';
 
 // A dialog: fills the bottom of the screen on a phone, centred on a computer
-export const Sheet = ({ name, title, intro, footer, onClose, children }) => {
+export const Sheet = ({ name, icon, title, intro, footer, onClose, children }) => {
     const id = useId(); const panel = useDialog(onClose);
     return (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center sm:p-6" data-modal={name}>
             <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id} className="rise outline-none bg-ground w-full flex flex-col max-h-[96dvh] sm:max-h-[90dvh] rounded-t-xl sm:rounded-xl sm:border sm:border-line overflow-hidden sm:max-w-lg">
                 <div className="flex items-start justify-between gap-3 px-4 pt-5 pb-3 sm:px-6">
-                    <div><h2 id={id} className="title text-[28px]">{title}</h2>{intro && <p className="text-mute mt-2">{intro}</p>}</div>
+                    <div className="flex gap-3.5">{icon && <Icon name={icon} size={48} />}<div className="self-center"><h2 id={id} className="title text-[36px]">{title}</h2>{intro && <p className="text-mute mt-2">{intro}</p>}</div></div>
                     {onClose && <CloseButton onClose={onClose} />}
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 sm:px-6">{children}</div>

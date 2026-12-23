@@ -147,7 +147,8 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   let w = await save();
   check("World Cup win unlocks Top O' The World", w.record.managerAwards["Top O' The World"] === 1 && w.news.some(n => n.message.includes("Top O' The World Award unlocked")));
   await go(p, 'club', 'awards');
-  check("Award shown with its icon and description", /🌍[\s\S]*Top O' The World[\s\S]*Won the Goat World Cup/.test(await p.locator('[data-award="Top O\' The World"]').innerText()));
+  const awardTile = p.locator('[data-award="Top O\' The World"]');
+  check("Award shown with its icon and description", /Top O' The World[\s\S]*Won the Goat World Cup/.test(await awardTile.innerText()) && await awardTile.locator('img').evaluate(i => i.complete && i.naturalWidth === 24));
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); s.trophyCabinet.push({ season: 9, name: 'World Cup Winner', icon: '🌍' }); localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
   await gameButton(p, 'load');
   await p.waitForTimeout(700);

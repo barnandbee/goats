@@ -15,15 +15,23 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 - `src/save.js`: save/load to `localStorage`. Two slots: `GHM_SAVE` (manual, written by the Save button) and `GHM_AUTOSAVE` (written by `App.jsx` half a second after every state change and when the tab is hidden or closed).
 - `src/screens/`: `Start`, `Home`, `Herd` (herd, market and goat page), `Training`, `Matches`, `Club` (buildings, manager, awards, saves), `MatchDay` (line-up, live match, result).
 - `src/components/Shared.jsx`, `src/components/Modals.jsx`: shared pieces (buttons, segments, growth bar, `Sheet` dialog) and the dialogs.
-- `src/format.js`: money, dates (always UTC), stat names, kit colour. `src/awards.js`: award icons and descriptions.
+- `src/format.js`: money, dates (always UTC), stat names, kit colour. `src/awards.js`: award descriptions.
 
 ## Look
 
 - Phone first: bottom menu with Continue above it, cards instead of tables. From 1024px (`useIsWide`) there is a top menu and side-by-side panels.
-- Serious design, silly words: jokes belong in news, results and empty states. No emoji in the interface apart from award icons (`newsText` strips them from news).
+- Serious design, silly words: jokes belong in news, results and empty states. No emoji in the interface (`newsText` strips them from news); use the pixel art.
 - Colours are Tailwind names in `tailwind.config.js` (`ground`, `panel`, `line`, `ink`, `mute`, `deep`). `kit` is the club's kit colour and the only accent. Text on `kit` is `deep`.
-- Font is Archivo; `.title` is the wide cut and `.figure` the narrow one. Use `nameSize` for big team and goat names so long words fit a phone.
+- Text is Archivo. `.title` and `.figure` use the pixel font Jersey 10, which looks small for its size, so keep it at 24px or more. Use `nameSize` for big team and goat names so long words fit a phone.
 - Tap targets are at least 44px and text at least 13px.
+
+## Pixel art
+
+- Everything is drawn in code. `src/art/pixels.js` is the small canvas (shapes, automatic shading and outline).
+- Icons are 24x24 PNGs in `src/assets/icons`, written by `node scripts/make-icons.mjs`. Change the drawing in that script and run it again; don't edit the PNGs. A new award or trophy needs an `award-...` or `trophy-...` drawing there, named after it; without one it falls back to a cup.
+- `src/art/goat.js` draws goat portraits in the browser. `lookOf(goat)` works the face out from fixed facts about the goat, so nothing extra is saved. Kids and old goats look their age, and some traits and names show. Matches store the `look` code so reports keep the right faces.
+- `src/art/badge.js` draws club badges from the club's name; the player's own badge uses the kit colour.
+- `src/components/Art.jsx` has `Icon`, `Face`, `Badge`, `Pundit` and `PageTitle`. Show art at 24, 48 or 72px (icons, badges) and 32, 48, 64 or 96px (faces).
 
 ## Save system
 

@@ -30,7 +30,7 @@ export const kitRgb = (hex) => {
 
 // Font size for a big name: shrinks so its widest word fits the space available.
 // Letter widths are for the .title font, as a share of the font size, rounded up.
-const letterWidth = (c) => (/[mwMW]/.test(c) ? 1.14 : /[ijltfr.'I]/.test(c) ? 0.54 : /[A-Z0-9]/.test(c) ? 0.92 : 0.77);
+const letterWidth = (c) => (/[mwMW]/.test(c) ? 0.61 : /[NYZ]/.test(c) ? 0.5 : /[ijlI.']/.test(c) ? 0.24 : 0.45);
 export const wordWidth = (word) => [...word].reduce((t, c) => t + letterWidth(c), 0);
 export const nameSize = (name, largest, width = '100vw - 32px') => ({ fontSize: `min(${largest}px, calc((${width}) / ${Math.max(...name.split(/\s+/).map(wordWidth)).toFixed(2)}))` });
 

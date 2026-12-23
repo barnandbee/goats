@@ -4,6 +4,7 @@
 // Decisions are worth about 8-10% of the score at best. scripts/simulate-matches.mjs measures that.
 import { lineupPowers, matchFatigue, matchLuck, nousBonus, getDifficulty, getAbility } from './rules';
 import { tacticalRoles } from './constants';
+import { lookOf } from './art/goat';
 import { openingLines, roundLines } from './commentary';
 
 export const APPROACHES = {
@@ -69,13 +70,13 @@ export const playRound = (state, approachId = 'steady') => {
     const team = Object.entries(lineup).map(([slot, id]) => { const g = state.goats.find(x => x.id === id); return g && { slot, goat: { ...g, condition: condition[id] ?? g.condition }, bonuses: roleOfSlot(slot).bonuses }; }).filter(Boolean);
     const powers = lineupPowers(team, [stat], { captainId: state.farm.captainId, motivation }).map((p, i) => p * (1 + nousBonus(tacticalNous)) * approach.score * (1 + talkEffect(team[i].goat, live.talk)));
     const scores = roundScores(powers, count);
-    const mine = team.map(({ slot, goat }, i) => ({ id: goat.id, name: goat.name, slot, score: scores[i] }));
+    const mine = team.map(({ slot, goat }, i) => ({ id: goat.id, name: goat.name, look: lookOf(goat), slot, score: scores[i] }));
     const easyLegs = state.herder.style.id === 'C' ? 4 : 0; // the Competitor's goats tire less
     team.forEach(({ goat }) => { condition[goat.id] = Math.max(0, goat.condition - (matchFatigue(goat) - easyLegs) / count * approach.drain); });
 
     const rivals = details.opponentRoster.map((g, i) => ({ goat: { ...g, condition: live.theirCondition[i] }, bonuses: tacticalRoles[g.assignedRole]?.bonuses || [] }));
     const rivalScores = roundScores(lineupPowers(rivals, [stat]).map(p => p * getDifficulty(state).rival * RIVAL_CRAFT), count);
-    const theirs = rivals.map(({ goat }, i) => ({ name: goat.name, score: rivalScores[i] }));
+    const theirs = rivals.map(({ goat }, i) => ({ name: goat.name, look: lookOf(goat), score: rivalScores[i] }));
 
     const before = matchScore(live);
     const round = { stat, approach: approachId, mine, theirs, p: sum(scores), o: sum(rivalScores) };
@@ -97,13 +98,13 @@ export const getReport = (competition) => {
         const goats = new Map();
         live.rounds.forEach(r => {
             const par = sum(r[other].map(g => g.score)) / Math.max(1, r[other].length);
-            r[key].forEach((g, i) => { const id = g.id ?? i; const t = goats.get(id) || { id, name: g.name, score: 0, par: 0 }; t.score += g.score; t.par += par; goats.set(id, t); });
+            r[key].forEach((g, i) => { const id = g.id ?? i; const t = goats.get(id) || { id, name: g.name, look: g.look, score: 0, par: 0 }; t.score += g.score; t.par += par; goats.set(id, t); });
         });
-        return [...goats.values()].map(({ id, name, score, par }) => ({ id, name, score, rating: Math.round(Math.max(1, Math.min(10, 6.2 + (score / Math.max(1, par) - 1) * 9)) * 10) / 10 }));
+        return [...goats.values()].map(({ id, name, look, score, par }) => ({ id, name, look, score, rating: Math.round(Math.max(1, Math.min(10, 6.2 + (score / Math.max(1, par) - 1) * 9)) * 10) / 10 }));
     };
     const mine = rate('mine', 'theirs'); const theirs = rate('theirs', 'mine');
     const best = [...mine.map(g => ({ ...g, ours: true })), ...theirs].sort((a, b) => b.rating - a.rating)[0];
-    return { stats: details.keyAttributes, rounds: live.rounds.map(r => [r.p, r.o]), mine, theirs, best: { name: best.name, rating: best.rating, ours: !!best.ours } };
+    return { stats: details.keyAttributes, rounds: live.rounds.map(r => [r.p, r.o]), mine, theirs, best: { name: best.name, look: best.look, rating: best.rating, ours: !!best.ours } };
 };
 
 // What your scouts can tell you about the other side. A better scouting eye tells you more.
