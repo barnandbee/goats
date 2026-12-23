@@ -23,7 +23,7 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 - Phone first: bottom menu with Continue above it, cards instead of tables. From 1024px (`useIsWide`) there is a top menu and side-by-side panels.
 - Serious design, silly words: jokes belong in news, results and empty states. No emoji in the interface (`newsText` strips them from news); use the pixel art.
 - Colours are Tailwind names in `tailwind.config.js` (`ground`, `panel`, `line`, `ink`, `mute`, `deep`). `kit` is the club's kit colour and the main accent. Text on `kit` is `deep`.
-- Abilities and stats out of 50 use the pastels in `STAT_BANDS` (`src/format.js`): coral, peach, yellow, lime, green, then purple from 50. Each step is about the standard of the next league. Growth bars stay white and kit colour, because kit colour there means potential.
+- Abilities and stats out of 50 use the pastels in `STAT_BANDS` (`src/format.js`): coral, peach, yellow, lime, green, then purple above 50 (50 itself is green). Each step is about the standard of the next league. Growth bars stay white and kit colour, because kit colour there means potential.
 - Text is Archivo. `.title` and `.figure` use the pixel font Jersey 10, which looks small for its size, so keep it at 24px or more. Use `nameSize` for big team and goat names so long words fit a phone.
 - Tap targets are at least 44px and text at least 13px.
 

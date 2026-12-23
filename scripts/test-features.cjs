@@ -205,6 +205,10 @@ const setDial = (p, amount) => p.locator('[data-dial] input').evaluate((el, v) =
   await load((s) => { s.goats[0].name = 'Mixed Bag'; Object.keys(s.goats[0].attributes).forEach((k, i) => { s.goats[0].attributes[k] = [5, 15, 25, 35, 45, 51][i % 6]; }); });
   await go(m, 'herd', 'mine'); await m.locator('[data-goat="Mixed Bag"] button').first().click();
   check('Stats are coloured by level', new Set(await m.locator('[data-stat-wheel] tspan').evaluateAll(l => l.map(e => e.getAttribute('fill')))).size === 6);
+  await load((s) => { const g = s.goats.find(x => x.name === 'Mixed Bag'); Object.keys(g.attributes).forEach((k, i) => { g.attributes[k] = i === 0 ? 51 : i === 1 ? 50 : 40; }); });
+  await go(m, 'herd', 'mine'); await m.locator('[data-goat="Mixed Bag"] button').first().click();
+  const shades = await m.locator('[data-stat-wheel] tspan').evaluateAll(l => Object.fromEntries(l.map(e => [e.textContent, e.getAttribute('fill')])));
+  check('Only stats over 50 are purple, not 50 itself', shades[50] === shades[40] && shades[51] !== shades[50]);
   await m.click('[data-back]');
   t = await load((s) => { s.rivalOffer = null; s.sponsorshipOffer = null; s.competition = null; s.leagueTables[s.farm.leagueLevel].forEach(x => { x.P = 6; }); });
   await go(m, 'home'); await go(m, 'herd', 'market');

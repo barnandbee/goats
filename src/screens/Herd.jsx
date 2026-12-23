@@ -120,7 +120,7 @@ const StatWheel = ({ goat }) => {
 // What the colours mean
 const StatKey = () => (
     <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[13px] text-mute pb-3" aria-label="What the colours mean" data-stat-key>
-        {STAT_BANDS.map((b, i) => <li key={b.from} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ backgroundColor: b.colour }} />{i === 0 ? `Under ${STAT_BANDS[1].from}` : `${b.from}+`}</li>)}
+        {STAT_BANDS.map((b, i) => <li key={b.from} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ backgroundColor: b.colour }} />{i === 0 ? `Under ${STAT_BANDS[1].from}` : b.from > 50 ? 'Over 50' : `${b.from}+`}</li>)}
     </ul>
 );
 
