@@ -82,6 +82,27 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   w = await save();
   check("Second World Cup win counts it twice", w.record.managerAwards["Top O' The World"] === 2);
 
+  // Play a World Cup final with very strong goats: match news (champions message, award) must be at the top of the feed
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE'));
+    s.goats.forEach(g => Object.keys(g.attributes).forEach(k => g.attributes[k] = 500));
+    s.trophyCabinet = s.trophyCabinet.filter(t => t.name !== 'World Cup Winner'); delete s.record.managerAwards["Top O' The World"];
+    for (let i = 0; i < 20; i++) s.news.push({ message: `old news ${i}`, type: 'good' });
+    const next = new Date(s.date); next.setUTCDate(next.getUTCDate() + 1); while ([3, 6].includes(next.getUTCDay())) next.setUTCDate(next.getUTCDate() + 1);
+    s.date = new Date(next.getTime() - 864e5).toISOString();
+    s.nationalCup.isActive = false; s.competition = null; s.rivalOffer = null; s.sponsorshipOffer = null; s.activeSponsor = 'Test';
+    s.worldCup = { isActive: true, playerCountry: 'Wales Snowdonia', playerSquadIds: s.goats.slice(0, 4).map(g => g.id), stage: 'knockout', currentRound: 'Final', groups: null, bracket: [], nextMatchDate: next.toISOString(), nextOpponent: 'Brazil Pantanal' };
+    localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
+  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
+  await p.click('header button');
+  for (let i = 0; i < 3; i++) { await p.locator('.fixed h3:text("Your Roster") + div > div').nth(i).click(); await p.locator('.fixed button.border-dashed').first().click(); }
+  await p.click('button:has-text("Start Match")');
+  await p.click('.fixed button:has-text("Continue")');
+  await p.waitForTimeout(700);
+  w = await save();
+  const top = w.news.slice(0, 5).map(n => n.message);
+  check('Winning the World Cup final gives the trophy and award', w.trophyCabinet.some(t => t.name === 'World Cup Winner') && w.record.managerAwards["Top O' The World"] === 1);
+  check('Match news appears at the top of the feed', top.some(m => m.includes('GOAT WORLD CUP CHAMPIONS')) && top.some(m => m.includes("Top O' The World")) && !top.some(m => m.startsWith('old news')), top.join(' / '));
+
   check('No page errors', errs.length === 0, errs.join('; '));
   console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
   await b.close();

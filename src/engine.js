@@ -290,12 +290,12 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         newStats[boostStat] += 1;
         
         const statName = boostStat === 'tacticalNous' ? 'Tactical Nous' : boostStat === 'motivation' ? 'Motivation' : 'Scouting Eye';
-        newsToday.push({ message: `🎉 LEVEL UP! You reached Manager Level ${newStats.level}! (+1 ${statName})`, type: 'good' });
+        newsToday.unshift({ message: `🎉 LEVEL UP! You reached Manager Level ${newStats.level}! (+1 ${statName})`, type: 'good' });
     }
     let newHerder = { ...prev.herder, stats: newStats };
 
     if (isForfeit && !rec.managerAwards['Oh Deer']) {
-        newsToday.push({ message: `🦌 Oh Deer Award unlocked! You forfeited a match.`, type: 'bad' });
+        newsToday.unshift({ message: `🦌 Oh Deer Award unlocked! You forfeited a match.`, type: 'bad' });
         rec.managerAwards['Oh Deer'] = (rec.managerAwards['Oh Deer'] || 0) + 1;
     }
 
@@ -306,30 +306,30 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         if (rec.currentWinStreak > (rec.longestWinStreak || 0)) rec.longestWinStreak = rec.currentWinStreak;
         rec.currentLossStreak = 0; newFollowing.fans += Math.round((diff + (actualPrize/100)) * (1 + (prev.farm.buildings.stadium * 0.1)));
         
-        if (diff > 100 && !rec.managerAwards['Centurion']) { newsToday.push({ message: `🏆 Centurion Award unlocked! Won by over 100 points.`, type: 'good' }); rec.managerAwards['Centurion'] = (rec.managerAwards['Centurion'] || 0) + 1; }
-        if (diff === 1 && !rec.managerAwards["By A Crab's Eye"]) { newsToday.push({ message: `🏆 By A Crab's Eye Award unlocked! Clutched a 1-point win!`, type: 'good' }); rec.managerAwards["By A Crab's Eye"] = (rec.managerAwards["By A Crab's Eye"] || 0) + 1; }
+        if (diff > 100 && !rec.managerAwards['Centurion']) { newsToday.unshift({ message: `🏆 Centurion Award unlocked! Won by over 100 points.`, type: 'good' }); rec.managerAwards['Centurion'] = (rec.managerAwards['Centurion'] || 0) + 1; }
+        if (diff === 1 && !rec.managerAwards["By A Crab's Eye"]) { newsToday.unshift({ message: `🏆 By A Crab's Eye Award unlocked! Clutched a 1-point win!`, type: 'good' }); rec.managerAwards["By A Crab's Eye"] = (rec.managerAwards["By A Crab's Eye"] || 0) + 1; }
 
         if (playerTeamIds.length === 3) {
             const bottomThreeIds = [...prev.goats].sort((a,b) => a.value - b.value).slice(0, 3).map(g => g.id);
             if (playerTeamIds.every(id => bottomThreeIds.includes(id)) && !rec.managerAwards['Bleat of Faith']) {
-                newsToday.push({ message: `🏆 Bleat of Faith Award unlocked!`, type: 'good' });
+                newsToday.unshift({ message: `🏆 Bleat of Faith Award unlocked!`, type: 'good' });
                 rec.managerAwards['Bleat of Faith'] = (rec.managerAwards['Bleat of Faith'] || 0) + 1;
             }
         }
         
         if (playerTeamIds.length === 2 && !rec.managerAwards['Dynamic Duo']) {
-            newsToday.push({ message: `🏆 Dynamic Duo Award unlocked! Won with just 2 goats!`, type: 'good' });
+            newsToday.unshift({ message: `🏆 Dynamic Duo Award unlocked! Won with just 2 goats!`, type: 'good' });
             rec.managerAwards['Dynamic Duo'] = (rec.managerAwards['Dynamic Duo'] || 0) + 1;
         }
         if (playerTeamIds.length === 1 && !rec.managerAwards['Lone Goat']) {
-            newsToday.push({ message: `🏆 Lone Goat Award unlocked! Won with a single goat!`, type: 'good' });
+            newsToday.unshift({ message: `🏆 Lone Goat Award unlocked! Won with a single goat!`, type: 'good' });
             rec.managerAwards['Lone Goat'] = (rec.managerAwards['Lone Goat'] || 0) + 1;
         }
 
     } else if (win === 'draw') { 
         rec.draws++; rec.currentWinStreak = 0; rec.currentLossStreak = 0;
         if (!rec.managerAwards['Balancing Act']) {
-            newsToday.push({ message: `🤸 Balancing Act Award unlocked! An exact tie!`, type: 'good' });
+            newsToday.unshift({ message: `🤸 Balancing Act Award unlocked! An exact tie!`, type: 'good' });
             rec.managerAwards['Balancing Act'] = (rec.managerAwards['Balancing Act'] || 0) + 1;
         }
     } else { 
@@ -338,7 +338,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         if (rec.currentLossStreak > (rec.longestLossStreak || 0)) rec.longestLossStreak = rec.currentLossStreak;
         rec.currentWinStreak = 0;
         if (diff === 1 && !rec.managerAwards["By A Crab's Tear"]) {
-            newsToday.push({ message: `🦀 By A Crab's Tear Award unlocked! Lost by exactly 1 point.`, type: 'bad' });
+            newsToday.unshift({ message: `🦀 By A Crab's Tear Award unlocked! Lost by exactly 1 point.`, type: 'bad' });
             rec.managerAwards["By A Crab's Tear"] = (rec.managerAwards["By A Crab's Tear"] || 0) + 1;
         }
     }
@@ -346,37 +346,37 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
     if (!isForfeit) {
         const slotKeys = Object.keys(tacticalAssignments);
         if (slotKeys.length === 3 && slotKeys.every(k => k.includes('_anchor')) && !rec.managerAwards['Triple A Battery']) {
-            newsToday.push({ message: `🏆 Triple A Battery Award unlocked!`, type: 'good' });
+            newsToday.unshift({ message: `🏆 Triple A Battery Award unlocked!`, type: 'good' });
             rec.managerAwards['Triple A Battery'] = (rec.managerAwards['Triple A Battery'] || 0) + 1;
         }
         if (slotKeys.length === 3 && tacticalAssignments['0_anchor'] && tacticalAssignments['1_scout'] && tacticalAssignments['2_scout'] && !rec.managerAwards['Smooth Peach']) {
-            newsToday.push({ message: `🍑 Smooth Peach Award unlocked! A highly peculiar formation.`, type: 'good' });
+            newsToday.unshift({ message: `🍑 Smooth Peach Award unlocked! A highly peculiar formation.`, type: 'good' });
             rec.managerAwards['Smooth Peach'] = (rec.managerAwards['Smooth Peach'] || 0) + 1;
         }
         
         const matchGoats = playerTeamIds.map(id => prev.goats.find(g => g.id === id)).filter(Boolean);
         if (matchGoats.some(g => g.age >= 10) && !rec.managerAwards['Not Obsolete Yet']) {
-            newsToday.push({ message: `💾 Not Obsolete Yet Award unlocked! Used a 10+ year old goat in a match.`, type: 'good' });
+            newsToday.unshift({ message: `💾 Not Obsolete Yet Award unlocked! Used a 10+ year old goat in a match.`, type: 'good' });
             rec.managerAwards['Not Obsolete Yet'] = (rec.managerAwards['Not Obsolete Yet'] || 0) + 1;
         }
         if (matchGoats.length === 3 && matchGoats.every(g => g.name.split(' ')[0] === 'Luna') && !rec.managerAwards['Moonlight Shadow']) {
-            newsToday.push({ message: `🌙 Moonlight Shadow Award unlocked! A lunar trio!`, type: 'good' });
+            newsToday.unshift({ message: `🌙 Moonlight Shadow Award unlocked! A lunar trio!`, type: 'good' });
             rec.managerAwards['Moonlight Shadow'] = (rec.managerAwards['Moonlight Shadow'] || 0) + 1;
         }
         if (isPrime(pScore) && !rec.managerAwards['Prime Time']) {
-            newsToday.push({ message: `🧮 Prime Time Award unlocked! You scored a prime number.`, type: 'good' });
+            newsToday.unshift({ message: `🧮 Prime Time Award unlocked! You scored a prime number.`, type: 'good' });
             rec.managerAwards['Prime Time'] = (rec.managerAwards['Prime Time'] || 0) + 1;
         }
         if (pScore >= 500 && !rec.managerAwards['Fünfhundert']) {
-            newsToday.push({ message: `⛰️ Fünfhundert Award unlocked! You scored 500+ points!`, type: 'good' });
+            newsToday.unshift({ message: `⛰️ Fünfhundert Award unlocked! You scored 500+ points!`, type: 'good' });
             rec.managerAwards['Fünfhundert'] = (rec.managerAwards['Fünfhundert'] || 0) + 1;
         }
         if (oScore >= 800 && !rec.managerAwards['Artificial Goat-pocalypse']) {
-            newsToday.push({ message: `💥 Artificial Goat-pocalypse Award unlocked! Conceded 800+ points!`, type: 'bad' });
+            newsToday.unshift({ message: `💥 Artificial Goat-pocalypse Award unlocked! Conceded 800+ points!`, type: 'bad' });
             rec.managerAwards['Artificial Goat-pocalypse'] = (rec.managerAwards['Artificial Goat-pocalypse'] || 0) + 1;
         }
         if (matchGoats.length === 3 && matchGoats.every(g => g.name.split(' ').pop() === 'Scart') && !rec.managerAwards['Need an HDMI']) {
-            newsToday.push({ message: `📺 Need an HDMI Award unlocked! A trio of Scarts!`, type: 'good' });
+            newsToday.unshift({ message: `📺 Need an HDMI Award unlocked! A trio of Scarts!`, type: 'good' });
             rec.managerAwards['Need an HDMI'] = (rec.managerAwards['Need an HDMI'] || 0) + 1;
         }
     }
@@ -487,9 +487,9 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
                     const playerMatch = wc.bracket.find(m => m.includes(wc.playerCountry));
                     wc.nextOpponent = playerMatch[0] === wc.playerCountry ? playerMatch[1] : playerMatch[0];
                     wc.nextMatchDate = new Date(new Date(prev.date).setDate(prev.date.getDate() + 5));
-                    newsToday.push({ message: `🌍 Qualified for Knockouts! Next up: ${wc.nextOpponent}`, type: 'good' });
+                    newsToday.unshift({ message: `🌍 Qualified for Knockouts! Next up: ${wc.nextOpponent}`, type: 'good' });
                 } else {
-                    wc.isActive = false; newsToday.push({ message: `🌍 Eliminated from the World Cup in the Group Stage.`, type: 'bad' });
+                    wc.isActive = false; newsToday.unshift({ message: `🌍 Eliminated from the World Cup in the Group Stage.`, type: 'bad' });
                 }
             }
         } else if (wc.stage === 'knockout') {
@@ -499,7 +499,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
                 if (next === 'Champion!') {
                     tro.push({ season: lge.seasonNumber, name: 'World Cup Winner', icon: '🌍' });
                     wc.isActive = false;
-                    newsToday.push({ message: `🌍 GOAT WORLD CUP CHAMPIONS! A historic victory for ${wc.playerCountry}!`, type: 'good' });
+                    newsToday.unshift({ message: `🌍 GOAT WORLD CUP CHAMPIONS! A historic victory for ${wc.playerCountry}!`, type: 'good' });
                 } else {
                     wc.currentRound = next;
                     const possible = ["Brazil Pantanal", "France Chamonix", "Argentina Pampas", "Germany Black Forest", "Italy Tuscany"].filter(t => t !== wc.playerCountry).sort(() => 0.5 - Math.random());
@@ -507,7 +507,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
                     wc.nextMatchDate = new Date(new Date(prev.date).setDate(prev.date.getDate() + 4));
                 }
             } else {
-                wc.isActive = false; newsToday.push({ message: `🌍 Knocked out of the World Cup by ${details.opponentName}.`, type: 'bad' });
+                wc.isActive = false; newsToday.unshift({ message: `🌍 Knocked out of the World Cup by ${details.opponentName}.`, type: 'bad' });
             }
         }
         newWorldCup = wc;
@@ -551,12 +551,12 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         if (playerPos === 1 && prev.farm.leagueLevel === 1) lge.qualifiedForChampionsBleat = true;
 
         if (lge.goatsUsedThisSeason.length >= prev.goats.length && prev.goats.length > 0 && !rec.managerAwards['Loyal Herder']) {
-            newsToday.push({ message: `🏆 Loyal Herder Award unlocked!`, type: 'good' });
+            newsToday.unshift({ message: `🏆 Loyal Herder Award unlocked!`, type: 'good' });
             rec.managerAwards['Loyal Herder'] = (rec.managerAwards['Loyal Herder'] || 0) + 1;
         }
 
         if (playerTableData.L === 0 && !rec.managerAwards['Undefeated']) {
-            newsToday.push({ message: `🏆 Undefeated Award unlocked! An Invincible League Season!`, type: 'good' });
+            newsToday.unshift({ message: `🏆 Undefeated Award unlocked! An Invincible League Season!`, type: 'good' });
             rec.managerAwards['Undefeated'] = (rec.managerAwards['Undefeated'] || 0) + 1;
         }
 
@@ -589,8 +589,8 @@ export const processEndOfSeason = (prev) => {
     const playerFinalRow = newLeagueTables[newPlayerLeagueLevel][pPos - 1]; // before the tables are reset for next season
     const leagueDef = leagueStructure.find(l => l.level === newPlayerLeagueLevel);
 
-    if (pPos === 1) { newsToday.push({message: `CHAMPIONS! You won the ${leagueDef.trophy}!`, type: 'good'}); tro.push({season: prev.league.seasonNumber, name: leagueDef.trophy, icon: '🏆'}); } 
-    else if (pPos === 8) { newsToday.push({message: `RELEGATED! You received the ${leagueDef.relegationTrophy}.`, type: 'bad'}); tro.push({season: prev.league.seasonNumber, name: leagueDef.relegationTrophy, icon: '🥄'}); }
+    if (pPos === 1) { newsToday.unshift({message: `CHAMPIONS! You won the ${leagueDef.trophy}!`, type: 'good'}); tro.push({season: prev.league.seasonNumber, name: leagueDef.trophy, icon: '🏆'}); } 
+    else if (pPos === 8) { newsToday.unshift({message: `RELEGATED! You received the ${leagueDef.relegationTrophy}.`, type: 'bad'}); tro.push({season: prev.league.seasonNumber, name: leagueDef.relegationTrophy, icon: '🥄'}); }
 
     let promoted = {}; let relegated = {}; 
     for (let i = 1; i <= 5; i++) { if (i > 1) promoted[i - 1] = newLeagueTables[i][0]; if (i < 5) relegated[i + 1] = newLeagueTables[i][7]; }
@@ -606,8 +606,8 @@ export const processEndOfSeason = (prev) => {
         if (i <= 4) cupTeams = cupTeams.concat(newLeagueTables[i].map(t => t.name));
     }
 
-    if (pPos === 1 && newPlayerLeagueLevel > 1) { newPlayerLeagueLevel--; newsToday.push({message: `PROMOTION! Welcome to League ${newPlayerLeagueLevel}.`, type: 'good'}); } 
-    else if (pPos === 8 && newPlayerLeagueLevel < 5) { newPlayerLeagueLevel++; newsToday.push({message: `RELEGATION. You drop down to League ${newPlayerLeagueLevel}.`, type: 'bad'}); }
+    if (pPos === 1 && newPlayerLeagueLevel > 1) { newPlayerLeagueLevel--; newsToday.unshift({message: `PROMOTION! Welcome to League ${newPlayerLeagueLevel}.`, type: 'good'}); } 
+    else if (pPos === 8 && newPlayerLeagueLevel < 5) { newPlayerLeagueLevel++; newsToday.unshift({message: `RELEGATION. You drop down to League ${newPlayerLeagueLevel}.`, type: 'bad'}); }
 
     cupTeams.sort(() => 0.5 - Math.random());
     const initialCupBracket = [];
@@ -648,12 +648,12 @@ export const processEndOfSeason = (prev) => {
     const wonBleat = tro.some(t => t.season === prev.league.seasonNumber && t.name === 'European Champion');
 
     if (wonLeague && wonCup && wonBleat && !rec.managerAwards['Treble Winners']) {
-        newsToday.push({ message: `👑 Treble Winners Award unlocked! The ultimate caprine sweep!`, type: 'good' });
+        newsToday.unshift({ message: `👑 Treble Winners Award unlocked! The ultimate caprine sweep!`, type: 'good' });
         rec.managerAwards['Treble Winners'] = (rec.managerAwards['Treble Winners'] || 0) + 1;
     }
 
     if (pPos === 1 && calcAWMP(playerFinalRow) < 100 && !rec.managerAwards['Champion Conundrum']) {
-        newsToday.push({ message: `🧩 Champion Conundrum Award unlocked! Won a league with AWMP under 100%.`, type: 'good' });
+        newsToday.unshift({ message: `🧩 Champion Conundrum Award unlocked! Won a league with AWMP under 100%.`, type: 'good' });
         rec.managerAwards['Champion Conundrum'] = (rec.managerAwards['Champion Conundrum'] || 0) + 1;
     }
 
