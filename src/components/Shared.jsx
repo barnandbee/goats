@@ -23,7 +23,7 @@ export const Segments = ({ label, options, value, onChange, disabled, className 
 );
 
 export const Tag = ({ children }) => <span className="inline-block bg-kit text-deep text-[13px] leading-5 font-extrabold px-1.5 rounded-sm whitespace-nowrap">{children}</span>;
-export const GoatTags = ({ goat, captainId }) => <>{captainId === goat.id && <Tag>Captain</Tag>}{isWonderKid(goat) && <Tag>Wonder kid</Tag>}</>;
+export const GoatTags = ({ goat, captainId }) => <>{captainId === goat.id && <Tag>Captain</Tag>}{isWonderKid(goat) && <Tag>Wonder kid</Tag>}{goat.forSale && <Tag>For sale</Tag>}</>;
 
 // Ability today (white) and where scouts think potential lies (kit colour), from 0 to 50
 export const GrowthBar = ({ goat, tall = false }) => {

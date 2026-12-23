@@ -4,10 +4,29 @@ import { Badge, Icon } from '../components/Art';
 import { awardIcon, trophyIcon } from '../art/render';
 import { BUILDINGS, tacticalRoles, leagueStructure } from '../constants';
 import { AWARDS } from '../awards';
-import { buildingCost, getDifficulty } from '../rules';
+import { DEBT_WEEKS, buildingCost, getDifficulty } from '../rules';
+import { hasWages, wageBill, weeklySales } from '../transfers';
 import { money, nameSize, ordinal, plural } from '../format';
 
-const TABS = [{ id: 'buildings', name: 'Buildings' }, { id: 'manager', name: 'Manager' }, { id: 'awards', name: 'Awards' }, { id: 'game', name: 'Game' }];
+const TABS = [{ id: 'buildings', name: 'Money' }, { id: 'manager', name: 'Manager' }, { id: 'awards', name: 'Awards' }, { id: 'game', name: 'Game' }];
+
+// Where the money comes from and goes, this season
+const Accounts = ({ state }) => {
+    const sales = weeklySales(state); const wages = wageBill(state); const paying = hasWages(state); const left = sales.shop + sales.kits - wages;
+    const { season: a, debtWeeks } = state.finance; const weeks = left < 0 && state.money > 0 ? Math.floor(state.money / -left) : null;
+    const rows = [['Prizes', a.prizes], ['Sponsors', a.sponsors], ['Shop', a.shop], ['Kits', a.kits], ['Goats sold', a.sold], ['Wages', -a.wages], ['Goats bought', -a.bought], ['Scouting trips', -a.scouts], ['Buildings', -a.buildings]].filter(([, n]) => n);
+    const outlook = !paying ? 'Your goats start expecting wages next season.' : state.money < 0 ? `The club is in debt. ${debtWeeks ? `The board sells a goat in ${plural(Math.max(1, DEBT_WEEKS - debtWeeks), 'week')} unless you clear it.` : 'Clear it by Monday and nobody needs to know.'}`
+        : left >= 0 ? 'The shop and kits cover the wages. Anything you win is yours to spend.' : weeks > 20 ? 'Prizes make up the rest of the wages, and there is plenty in the bank.' : `Prizes have to make up the rest of the wages. Without a win, the money lasts about ${plural(weeks, 'week')}.`;
+    return (
+        <Section title="Money" side="paid every Monday" className="pb-7">
+            <div className="border-t border-line py-3 flex flex-wrap justify-between gap-x-5 gap-y-3" data-accounts>
+                <Fact label="In the bank" value={money(state.money)} /><Fact label="Shop and kits a week" value={money(sales.shop + sales.kits)} /><Fact label="Wages a week" value={money(wages)} />
+            </div>
+            <p className="border-t border-line py-2.5 flex items-center gap-3"><Icon name="wages" size={48} />{outlook}</p>
+            {rows.length > 0 && <div className="lg:grid lg:grid-cols-3 lg:gap-x-10" aria-label="This season so far">{rows.map(([label, n]) => <Line key={label} label={label} value={money(n)} />)}</div>}
+        </Section>
+    );
+};
 
 const Buildings = ({ state, onUpgrade }) => (
     <div className="lg:grid lg:grid-cols-2 lg:gap-x-10">
@@ -144,7 +163,7 @@ export const ClubScreen = ({ state, tab, setTab, onUpgrade, onSave, onLoad, onNe
             </section>
             <div className="px-4 lg:px-0 pt-4">
                 <Segments label="Club sections" className="mb-5 lg:max-w-xl" options={TABS} value={tab} onChange={setTab} />
-                {tab === 'buildings' && <Buildings state={state} onUpgrade={onUpgrade} />}
+                {tab === 'buildings' && <><Accounts state={state} /><Buildings state={state} onUpgrade={onUpgrade} /></>}
                 {tab === 'manager' && <Manager state={state} {...manager} />}
                 {tab === 'awards' && <Awards state={state} />}
                 {tab === 'game' && <Game onSave={onSave} onLoad={onLoad} onNew={onNew} />}

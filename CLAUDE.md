@@ -7,13 +7,14 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 - `src/App.jsx`: top-level component. Holds `gameState`, the navigation, and which dialog is showing (one at a time, most urgent first).
 - `src/planner.js`: the Continue button (`continueGame` plays days until something needs the player), upcoming fixtures, and the "Needs you" list.
 - `src/rules.js`: every balance number: difficulty, league strength, goat values, potential, training growth, match performance, prizes. Change balance here, then run the simulator below.
+- `src/transfers.js`: transfer windows, the market, haggling, bids for your goats, scouting trips, wages, debt and the club accounts. `src/components/Haggle.jsx`: the bid and offer dialogs.
 - `src/match.js`: live matches: team talks, approaches, swaps, round scores, ratings, opponent report. `src/commentary.js`: every line Clive and Nan say, and the event for each stat.
 - `src/career.js`: `createNewGame`, `appointCaptain`, `startNextSeason`.
-- `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (settles a finished match, or plays one straight through), `processEndOfSeason`, `generateMarketGoats`. Functions take the previous state and return a new one.
+- `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (settles a finished match, or plays one straight through), `processEndOfSeason`. Functions take the previous state and return a new one.
 - `src/utils.js`: goat creation, ids (`getUniqueId`), value calculation, achievements (`checkGlobalAchievements`).
 - `src/constants.jsx`: names, teams, starting herds, manager styles, tactical roles.
 - `src/save.js`: save/load to `localStorage`. Two slots: `GHM_SAVE` (manual, written by the Save button) and `GHM_AUTOSAVE` (written by `App.jsx` half a second after every state change and when the tab is hidden or closed).
-- `src/screens/`: `Start`, `Home`, `Herd` (herd, market and goat page), `Training`, `Matches`, `Club` (buildings, manager, awards, saves), `MatchDay` (line-up, live match, result).
+- `src/screens/`: `Start`, `Home`, `Herd` (herd, market and goat page), `Training`, `Matches`, `Club` (money and buildings, manager, awards, saves), `MatchDay` (line-up, live match, result).
 - `src/components/Shared.jsx`, `src/components/Modals.jsx`: shared pieces (buttons, segments, growth bar, `Sheet` dialog) and the dialogs.
 - `src/format.js`: money, dates (always UTC), stat names, kit colour. `src/awards.js`: award descriptions.
 
@@ -47,6 +48,17 @@ Players' existing saves live in their browsers, so changes must stay compatible 
 `rulesVersion` marks which balance rules a save uses. `upgradeRules` in `src/save.js` converts careers from before the economy rework (no `rulesVersion`) to the current rules, keeping squad, money and trophies.
 
 The game as it was before the economy and UI overhaul is kept on the `version-spare` branch. Don't change that branch.
+
+## Transfers and money
+
+- Two windows a season, worked out by `getWindow` from the league calendar and never stored: season start until the day before matchday 2, and the day after matchday 3 until the day before matchday 5. The last day is deadline day. Buying, selling, bids and swaps only happen in a window. Continue stops when one opens, on deadline day, when a scout returns and when payday leaves the club in debt.
+- `marketGoats` and `scouting.finds` are goats with a `listing` (`kind` sale, star, stray or scout; `club`, `mood`, `ask`, `floor`, `patience`, `off`). They are saved, so a reload can't re-roll them. `floor` and an offer's `max` must never be shown.
+- `placeBid` and `askForMore` run the haggling. A bid under three quarters of the floor is an insult and costs two patience.
+- `getInterest` decides whether a goat would join: willing, persuaded by extra wages (`wageFactor`), or refuses.
+- A new signing can't attract bids in the window it arrived in (`arrived`), so goats can't be bought cheap and sold straight on.
+- A club with fewer than four goats is always offered free strays, even with the window shut, so nobody gets stuck.
+- Wages are paid on Mondays, with a seventh of the season's shop and kit income. Money can go below zero. After `DEBT_WEEKS` Mondays in debt the board sells a goat (or a building, if the herd is small).
+- `finance.season` holds the accounts. Any new way of earning or spending should go through `book`. Saves from before wages start paying them the season after they are loaded (`finance.startSeason`).
 
 ## Match day
 
@@ -97,7 +109,7 @@ node scripts/playtest-bot.cjs 8 4            # 4 games of 8 seasons in parallel
 STRESS=1 node scripts/playtest-bot.cjs 6 4   # World Cup + Champions Bleat + cup + league in one season
 ```
 
-`scripts/test-features.cjs` checks the Continue button, match day, the Dice of Destiny, difficulty, training plans, quick sales, unique team names in new games, club renaming, and the Top O' The World award.
+`scripts/test-features.cjs` checks the Continue button, match day, transfers, wages and debt, the Dice of Destiny, difficulty, training plans, quick sales, unique team names in new games, club renaming, and the Top O' The World award.
 
 All three test scripts run against the preview server above. Run them after any change to the engine or save code.
 
@@ -111,7 +123,7 @@ node scripts/simulate-careers.mjs 40 15 5 steady   # careers, seasons, starting 
 
 `scripts/simulate-matches.mjs` shows how often good, bad and no decisions win against weaker and stronger herds. `scripts/match-players.mjs` holds the simulated players.
 
-Targets, starting in League 5: Brisk up to about 2 seasons per league, Steady 2-3 (up to 4 near the top), Long Haul 4-5. `develop` (training youngsters) must climb faster than `flip` (selling them) on Steady and Long Haul.
+Targets, starting in League 5: Brisk up to about 2 seasons per league, Steady 2-3 (up to 4 near the top), Long Haul 4-5. `develop` (training youngsters) must climb faster than `flip` (selling them) on Steady and Long Haul. Wages should take about half of income on Steady (`MONEY=1` in front of the command prints this), and `splash`, which buys everything and never sells, should run into debt in the lower leagues.
 
 ## Deployment
 

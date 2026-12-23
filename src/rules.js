@@ -10,11 +10,11 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const average = (nums) => nums.reduce((a, b) => a + b, 0) / nums.length;
 
 // ---------- Difficulty (chosen at career start) ----------
-// growth: training speed. money: starting budget and end-of-season income. rival: opponents' match score.
+// growth: training speed. money: starting budget, shop and kit income. wages: what goats ask for. rival: opponents' match score.
 export const DIFFICULTIES = {
-    brisk: { id: 'brisk', name: 'Brisk', desc: 'Promotion is possible most seasons if you play well.', growth: 1.35, money: 1.5, rival: 0.93 },
-    steady: { id: 'steady', name: 'Steady', desc: 'A well-run club takes about 2-3 seasons per league.', growth: 1, money: 1, rival: 1 },
-    long: { id: 'long', name: 'Long Haul', desc: 'About 4-5 seasons per league. The top flight is a real achievement.', growth: 0.55, money: 0.45, rival: 1.04 }
+    brisk: { id: 'brisk', name: 'Brisk', desc: 'Promotion is possible most seasons if you play well.', growth: 1.35, money: 1.5, wages: 0.85, rival: 0.93 },
+    steady: { id: 'steady', name: 'Steady', desc: 'A well-run club takes about 2-3 seasons per league.', growth: 1, money: 1, wages: 1, rival: 1 },
+    long: { id: 'long', name: 'Long Haul', desc: 'About 4-5 seasons per league. The top flight is a real achievement.', growth: 0.55, money: 0.45, wages: 0.9, rival: 1.04 }
 };
 export const getDifficulty = (state) => DIFFICULTIES[state?.difficulty] || DIFFICULTIES.steady;
 
@@ -152,8 +152,15 @@ export const moraleChange = (goat, amount, motivation = 5) => {
 };
 
 // ---------- Money ----------
+// Past a crowd that is normal for the league, extra fans spend less and less, so a big club's income can't run away.
+export const NORMAL_CROWD = { 1: 24000, 2: 10000, 3: 4000, 4: 1200, 5: 300 };
+export const payingFans = (fans, level) => { const usual = NORMAL_CROWD[level]; return fans <= usual ? fans : usual * Math.sqrt(fans / usual); };
 export const shopIncomePerFan = (level) => 3 + 2 * level;
 export const kitIncomePerFan = (level, wql) => (wql / 50) * (4 + 4 * level);
+// Wages are paid every Monday and follow what a goat can do today. wageFactor: extra promised to a star who had to be talked into joining.
+export const wageOf = (goat, difficulty = DIFFICULTIES.steady) => Math.max(10, Math.round(25 * Math.exp(0.15 * getAbility(goat)) * (goat.wageFactor || 1) * difficulty.wages / 10) * 10);
+export const WEEKS_PER_SEASON = 7; // shop and kit income for a season is paid out in this many weekly parts
+export const DEBT_WEEKS = 3; // Mondays in debt before the board sells a goat
 export const buildingCost = (baseCost, level) => Math.round(baseCost * Math.pow(1.5, level - 1) / 500) * 500;
 
 // Luck is a share of the score, so upsets happen at every level. Results cluster around zero.
@@ -168,3 +175,35 @@ export const MATCH_PRIZE = {
     bleat: () => 120000,
     worldCup: (level) => LEAGUE_CASH[level]
 };
+
+// ---------- Transfers ----------
+const between = ([lo, hi]) => lo + Math.random() * (hi - lo);
+// Sellers. floor: the least they would take, which you never see. ask: what they say they want. Both are shares of the goat's value.
+export const SELLERS = {
+    keen: { hint: 'Needs the money', floor: [0.78, 0.9], ask: [1.02, 1.12], patience: 3 },
+    fair: { hint: 'Open to a fair price', floor: [0.9, 1], ask: [1.1, 1.22], patience: 3 },
+    proud: { hint: 'Would rather keep this goat', floor: [1, 1.12], ask: [1.25, 1.45], patience: 2 },
+    unaware: { hint: 'Has no idea what this goat is worth', floor: [0.7, 0.85], ask: [0.9, 1.05], patience: 3 }
+};
+export const STAR_PREMIUM = 1.9; // bigger clubs charge smaller ones extra
+export const DEADLINE_DISCOUNT = 0.9;
+// Buyers. open: their first bid. max: the most they would pay, which you never see.
+export const BUYERS = { listed: { open: [0.7, 0.9], max: [0.85, 1.12] }, unlisted: { open: [1, 1.25], max: [1.15, 1.5] } };
+export const niceStep = (n) => (n < 2000 ? 50 : n < 20000 ? 100 : n < 200000 ? 1000 : 5000);
+export const nicePrice = (n) => { const step = niceStep(n); return Math.max(step, Math.round(n / step) * step); };
+export const sellerTerms = (mood, value, premium = 1) => ({ ask: nicePrice(value * premium * between(SELLERS[mood].ask)), floor: value * premium * between(SELLERS[mood].floor), patience: SELLERS[mood].patience });
+export const buyerTerms = (kind, value) => { const price = nicePrice(value * between(BUYERS[kind].open)); return { price, max: Math.max(price, value * between(BUYERS[kind].max)), patience: 2 + (Math.random() < 0.5 ? 1 : 0) }; };
+
+// How far above your club a goat can be and still join: happily, or for higher wages
+export const WILLING_GAP = 6;
+export const PERSUADED_GAP = 10;
+export const STAR_WAGES = 1.5;
+export const clubPull = (level, trophies = 0) => leagueStat(level) + Math.min(3, trophies * 0.5);
+
+// Scouting trips. cost: share of the league's usual windfall. Goats they find are known only to you.
+export const TRIPS = [
+    { id: 'farms', name: 'Nearby farms', days: 4, cost: 0.1, finds: 2, desc: 'Ordinary goats from owners who undersell them' },
+    { id: 'villages', name: 'Mountain villages', days: 9, cost: 0.2, finds: 2, desc: 'Youngsters with room to grow' },
+    { id: 'overseas', name: 'Overseas', days: 14, cost: 0.4, finds: 2, desc: 'Goats a cut above your league' }
+];
+export const tripCost = (trip, level) => nicePrice(LEAGUE_CASH[level] * trip.cost);

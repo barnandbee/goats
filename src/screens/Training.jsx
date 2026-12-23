@@ -2,7 +2,8 @@ import { Button, Section, Segments } from '../components/Shared';
 import { Face, Icon, PageTitle } from '../components/Art';
 import { INTENSITIES, getAbility } from '../rules';
 import { trainingRegimes } from '../constants';
-import { getFixtures, daysBetween, forecastCondition, isMatchPending } from '../planner';
+import { getFixtures, forecastCondition, isMatchPending } from '../planner';
+import { daysBetween } from '../transfers';
 import { describeGains, plural, weekday } from '../format';
 
 const LEVELS = Object.values(INTENSITIES);

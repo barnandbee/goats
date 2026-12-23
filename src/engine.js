@@ -1,22 +1,8 @@
 import { getUniqueId, generateStat, createGoatAt, calcAWMP, recalculateValue, getHerdAverages, createYouthIntake, isPrime } from './utils';
-import { LEAGUE_CASH, LEAGUE_FAN_BOOST, QUALITY_TO_STAT, MATCH_PRIZE, INTENSITIES, EXHAUSTED_BELOW, RECOVERED_AT, FULL_KNOWLEDGE, leagueStat, isWonderKid, nextSeasonQuality, getAbility, tierName, growthChance, getDifficulty, rivalScore, moraleChange, shopIncomePerFan, kitIncomePerFan } from './rules';
+import { LEAGUE_CASH, LEAGUE_FAN_BOOST, QUALITY_TO_STAT, MATCH_PRIZE, INTENSITIES, EXHAUSTED_BELOW, RECOVERED_AT, FULL_KNOWLEDGE, leagueStat, isWonderKid, nextSeasonQuality, getAbility, tierName, growthChance, getDifficulty, rivalScore, moraleChange } from './rules';
 import { beginMatch, playOut, matchScore, getReport, liveCondition } from './match';
+import { runTransferDay, seasonSales, hasWages, book, newFinance } from './transfers';
 import { trainingRegimes, rivalHerdNames, europeanTeams, leagueStructure, competitionAttributes, corporateSponsors } from './constants';
-
-// Free agents are around the standard of your league. A better scouting eye judges their potential more tightly.
-export const generateMarketGoats = (leagueLevel = 5, scouting = 5) => Array.from({ length: generateStat(3, 10) }, () => {
-    const goat = createGoatAt(leagueStat(leagueLevel) + Math.random() * 11 - 8.5);
-    goat.scoutKnowledge = Math.min(FULL_KNOWLEDGE, goat.scoutKnowledge + Math.max(0, scouting - 5) * 0.3);
-    goat.value = recalculateValue(goat);
-    return goat;
-});
-
-// Star goats at rival clubs: better than your league, at a steep premium.
-export const generateRivalMarketGoats = (leagueLevel = 5) => Array.from({ length: 4 }, () => {
-    const goat = createGoatAt(Math.min(47.5, leagueStat(leagueLevel) + 5 + Math.random() * 5));
-    goat.value = Math.round(goat.value * 2.5);
-    return goat;
-});
 
 // herd: your goats, so nobody on the other side shares a name with them (the commentary would be a mess)
 export const generateOpponentRoster = (qualityScore, reqGoats, herd = []) => {
@@ -36,7 +22,7 @@ const describeGains = (gains) => Object.entries(gains).map(([attr, n]) => `+${n}
 export const advanceDay = (prev) => {
     const newDate = new Date(prev.date); 
     newDate.setUTCDate(newDate.getUTCDate() + 1);
-    let newsToday = []; let newRivalOffer = null; let comps = prev.scheduledCompetitions;
+    let newsToday = []; let comps = prev.scheduledCompetitions;
     let newLeague = { ...prev.league, seasonDay: (prev.league.seasonDay || 0) + 1 };
     let newSponsorshipOffer = prev.sponsorshipOffer;
     let currentMoney = prev.money;
@@ -130,17 +116,6 @@ export const advanceDay = (prev) => {
         }
         updatedGoats[idx].value = recalculateValue(updatedGoats[idx]);
         
-    } else if (eventRoll < 0.05 && updatedGoats.length >= 5) {
-        const target = [...updatedGoats].sort(() => 0.5 - Math.random())[0];
-        newRivalOffer = { type: 'cash', goat: target, price: Math.round(target.value * 1.3), rivalName: rivalHerdNames[Math.floor(Math.random()*rivalHerdNames.length)] };
-    } else if (eventRoll < 0.07 && updatedGoats.length >= 5) {
-        const target = [...updatedGoats].sort(() => 0.5 - Math.random())[0];
-        const tradeGoat = createGoatAt(getAbility(target) + Math.random() * 5 - 2.5);
-        newRivalOffer = { type: 'trade', goat: target, tradeGoat, rivalName: rivalHerdNames[Math.floor(Math.random()*rivalHerdNames.length)] };
-    } else if (eventRoll < 0.075 && updatedGoats.length >= 4) { 
-        const target = [...updatedGoats].sort((a,b) => b.value - a.value)[0]; 
-        const price = Math.round(target.value * generateStat(175, 250) / 100);
-        newRivalOffer = { type: 'forced', goat: target, price, rivalName: rivalHerdNames[Math.floor(Math.random()*rivalHerdNames.length)] };
     }
 
     const majorEventRoll = Math.random();
@@ -226,11 +201,11 @@ export const advanceDay = (prev) => {
         }
     }
 
-    return { 
+    return runTransferDay(prev, {
         ...prev, date: newDate, league: newLeague, money: currentMoney, following: newFollowing,
-        sponsorshipOffer: newSponsorshipOffer, goats: updatedGoats, marketGoats: generateMarketGoats(prev.farm.leagueLevel, scouting), 
-        competition, news: [...newsToday, ...prev.news].slice(0, 15), scheduledCompetitions: comps, rivalOffer: newRivalOffer 
-    };
+        sponsorshipOffer: newSponsorshipOffer, goats: updatedGoats,
+        competition, news: [...newsToday, ...prev.news].slice(0, 15), scheduledCompetitions: comps
+    });
 };
 
 // Settles a match: awards, tables, cups, morale and fitness. Uses the live match if it has been played,
@@ -238,7 +213,6 @@ export const advanceDay = (prev) => {
 export const startCompetition = (state, lineup, isForfeit = false) => {
     const prev = isForfeit ? state : playOut(state.competition.live ? state : beginMatch(state, lineup));
     const { details, prize, id, live } = prev.competition;
-    const difficulty = getDifficulty(prev);
     const { motivation = 5 } = prev.herder.stats || {};
 
     let oScore = 150; let pScore = 0; let win = 'opponent'; let report = null;
@@ -397,6 +371,7 @@ export const startCompetition = (state, lineup, isForfeit = false) => {
     // Full reports are kept for recent matches only, to keep saves small
     const newMatchHistory = [newHistoryItem, ...(prev.matchHistory || [])].map((m, i) => { if (i < REPORTS_KEPT || !m.report) return m; const old = { ...m }; delete old.report; return old; });
     let endOfMatchMoney = prev.money + (win === 'player' ? actualPrize : 0);
+    const accounts = prev.finance || newFinance(prev.league.seasonNumber); const finance = win === 'player' ? book(accounts, 'prizes', actualPrize) : accounts;
     let seasonSummaryData = null;
     let newWorldCup = prev.worldCup;
 
@@ -539,17 +514,18 @@ export const startCompetition = (state, lineup, isForfeit = false) => {
         const seasonMvp = [...updatedGoats].sort((a,b)=>b.value-a.value)[0]?.name;
         const topOverallGoatArr = Object.entries(rec.goatAppearances || {}).sort((a, b) => b[1] - a[1]);
         
-        const kitStoreLevel = prev.farm.buildings.kitStore || 1; const avgWQL = getHerdAverages(updatedGoats).WQL;
-        const replicaKitIncome = Math.round(newFollowing.fans * kitIncomePerFan(kitStoreLevel, avgWQL) * difficulty.money);
-        const shopIncome = Math.round(newFollowing.fans * shopIncomePerFan(prev.farm.buildings.shop) * difficulty.money);
-        const totalIncome = shopIncome + replicaKitIncome;
+        // Shop and kit money arrives weekly. Careers from before wages get their last season's income in one go.
+        const paidWeekly = hasWages(prev); const lump = seasonSales(prev, updatedGoats, newFollowing.fans);
+        const shopIncome = paidWeekly ? finance.season.shop : lump.shop;
+        const replicaKitIncome = paidWeekly ? finance.season.kits : lump.kits;
+        const totalIncome = paidWeekly ? 0 : shopIncome + replicaKitIncome;
+
+        const preTaxMoney = endOfMatchMoney + totalIncome;
+        const taxPct = preTaxMoney > 0 ? generateStat(5, 35) : 0; const taxAmount = Math.floor(Math.max(0, preTaxMoney) * (taxPct / 100));
+        let taxNote = taxPct <= 10 ? "Suspicions of dodging tax, but you have a bleating good accountant." : taxPct <= 20 ? "Relatively normal tax paid." : taxPct <= 28 ? "High end tax, but you're seen as a luxury brand, so take the win!" : "Heavy taxation, blame the government or the board for messing up the paperwork, your choice.";
         
-        const preTaxMoney = Math.max(0, endOfMatchMoney + totalIncome);
-        const taxPct = generateStat(10, 65); const taxAmount = Math.floor(preTaxMoney * (taxPct / 100));
-        let taxNote = taxPct <= 15 ? "Suspicions of dodging tax, but you have a bleating good accountant." : taxPct <= 35 ? "Relatively normal tax paid." : taxPct <= 50 ? "High end tax, but you're seen as a luxury brand, so take the win!" : "Heavy taxation, blame the government or the board for messing up the paperwork, your choice.";
-        
-        endOfMatchMoney = Math.max(0, preTaxMoney - taxAmount);
-        newsToday.unshift({ message: `End of Season Revenue: +$${totalIncome.toLocaleString()} from Shop & Kits!`, type: 'good' });
+        endOfMatchMoney = preTaxMoney - taxAmount;
+        if (!paidWeekly) newsToday.unshift({ message: `End of Season Revenue: +$${totalIncome.toLocaleString()} from Shop & Kits!`, type: 'good' });
 
         let promoRelStatus = 'Retained';
         if (playerPos === 1 && prev.farm.leagueLevel > 1) promoRelStatus = 'Promoted';
@@ -573,12 +549,12 @@ export const startCompetition = (state, lineup, isForfeit = false) => {
             season: lge.seasonNumber, wins: playerTableData.W, draws: playerTableData.D, losses: playerTableData.L, 
             PF: playerTableData.PF, PA: playerTableData.PA, awmp: calcAWMP(playerTableData), 
             finalPosition: playerPos, MVP: seasonMvp, mostUsedGoat: topOverallGoatArr[0]?.[0] || 'N/A', 
-            shopIncome, replicaKitIncome, taxPct, taxAmount, taxNote, preTaxMoney, promoRelStatus 
+            shopIncome, replicaKitIncome, accounts: paidWeekly ? finance.season : null, taxPct, taxAmount, taxNote, preTaxMoney, promoRelStatus 
         };
     }
 
     return { 
-        ...prev, money: endOfMatchMoney, following: newFollowing, herder: newHerder, farm: newFarm,
+        ...prev, money: endOfMatchMoney, finance, following: newFollowing, herder: newHerder, farm: newFarm,
         competition: { ...prev.competition, stage: 'result', live: null, matchResult: { win, pScore, oScore, report } }, 
         goats: updatedGoats, record: rec, leagueTables: allLeagueTables, league: lge, trophyCabinet: tro, 
         news: newsToday, championsBleat: bleat, nationalCup: nCup, worldCup: newWorldCup, matchHistory: newMatchHistory, 

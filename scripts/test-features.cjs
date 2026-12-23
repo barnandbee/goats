@@ -6,6 +6,8 @@ const URL = process.env.GAME_URL || 'http://localhost:4173/goats/';
 const results = [];
 const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail ? '  (' + detail + ')' : ''}`); };
 
+const setDial = (p, amount) => p.locator('[data-dial] input').evaluate((el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, amount);
+
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -120,6 +122,69 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   check('A past result opens its report', /Goat of the match/.test(await page.locator('[data-modal="past-match"]').innerText()));
   await page.click('[data-modal="past-match"] [aria-label="Close"]');
   await page.close();
+
+  // Transfers: windows, haggling, refusals, wages, debt, scouting trips
+  const m = await b.newPage({ viewport: { width: 390, height: 844 } }); m.on('pageerror', e => errs.push(e.message)); m.on('dialog', d => d.accept());
+  const now = async () => { await settle(m); return read(m); };
+  const load = async (change) => { await settle(m); await m.evaluate(`(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); (${change})(s); localStorage.setItem('GHM_SAVE', JSON.stringify(s)); })()`); await gameButton(m, 'load'); return now(); };
+  const listed = (s, id) => s.marketGoats.find(g => g.id === id);
+  const openBid = async (goat) => { await go(m, 'home'); await go(m, 'herd', 'market'); if (goat.listing.kind === 'star') await m.click('[data-option="star"]'); await m.locator(`main [data-goat="${goat.name}"] [data-buy]`).click(); };
+  await m.goto(URL); await beginCareer(m, { name: 'Dealer', club: 3 }); await setUpTeam(m);
+  let t = await load((s) => { s.money = 500000; s.sponsorshipOffer = null; s.rivalOffer = null; s.marketGoats.filter(g => g.listing.kind === 'sale').forEach((g, i) => { g.name = `Lot ${i}`; g.listing = { ...g.listing, mood: 'fair', ask: 20000, floor: 16340, patience: 3 }; }); const top = s.marketGoats.find(g => g.listing.kind === 'star'); top.name = 'Too Good'; Object.keys(top.attributes).forEach(k => { top.attributes[k] = 49; }); });
+  const lots = t.marketGoats.filter(g => g.listing.kind === 'sale');
+  await go(m, 'herd', 'market');
+  check('The first transfer window is open, with goats from named clubs', await m.locator('[data-window="open"]').count() === 1 && lots.length >= 5 && lots.every(g => g.listing.club) && /Fri 12 Mar/.test(await m.locator('[data-window]').innerText()));
+  await m.click('[data-option="star"]');
+  check('A star far above the club will not join', await m.locator('[data-goat="Too Good"] [data-buy]').isDisabled() && /wants a bigger club/.test(await m.locator('[data-goat="Too Good"]').innerText()));
+  await openBid(lots[0]);
+  const bidTo = async (amount) => { await setDial(m, amount); await m.click('[data-bid]'); };
+  await bidTo(14000); t = await now(); const after1 = listed(t, lots[0].id).listing;
+  check('A low bid is countered and costs patience', after1.patience === 2 && after1.ask === 18200 && t.money === 500000 && await m.locator('[data-said]').count() === 1, `${after1.said}`);
+  check('What the seller would really take is never shown', !/16,3/.test(await m.locator('[data-modal]').innerText()));
+  await m.reload(); await m.locator('[data-save-slot] button').first().click(); t = await now();
+  check('Reloading does not reset the haggling', JSON.stringify(listed(t, lots[0].id).listing) === JSON.stringify(after1));
+  await openBid(lots[0]); await bidTo(16500); t = await now();
+  const signing = t.goats.find(g => g.name === 'Lot 0');
+  check('A fair bid is accepted and only that much is paid', !!signing && t.money === 500000 - 16500 && !listed(t, lots[0].id) && t.finance.season.bought === 16500);
+  await openBid(lots[1]); await bidTo(10000); await bidTo(10000); t = await now();
+  check('Two insulting bids end the talks', listed(t, lots[1].id).listing.off === true && /Talks are off/.test(await m.locator('[data-modal="bid"]').innerText()));
+  await m.click('[data-modal="bid"] [aria-label="Close"]');
+  await go(m, 'herd', 'mine'); await m.locator(`[data-goat="Lot 0"] button`).first().click();
+  check('A new signing cannot be put up for bids in the same window', await m.locator('[data-for-sale]').count() === 0 && await m.locator('[data-sell]').count() === 1);
+  await m.click('[data-back]'); const other = t.goats.find(g => g.name !== 'Lot 0');
+  await m.locator(`[data-goat="${other.name}"] button`).first().click(); await m.click('[data-for-sale="no"]'); t = await now();
+  check('A goat can be put up for bids', t.goats.find(g => g.id === other.id).forSale === true);
+
+  // A rival bid: ask for more than they started with, inside what they would pay
+  t = await load((s) => { const goat = s.goats[0]; s.rivalOffer = { type: 'cash', goat, rivalName: 'Test Rivals', price: 5000, max: 6000, patience: 2, said: null }; });
+  const asking = t.goats[0]; const purse = t.money;
+  await m.click('[data-ask-more]'); await setDial(m, 6000); await m.click('[data-ask-send]'); t = await now();
+  check('Asking a buyer for more can raise the price', t.money === purse + 6000 && !t.goats.some(g => g.id === asking.id) && t.rivalOffer === null);
+
+  // Payday, debt and the board
+  t = await load((s) => { s.money = 100000; s.rivalOffer = null; });
+  const monday = async () => { for (let i = 0; i < 40; i++) { if (await m.locator('[data-modal="match"]').count()) { await playMatch(m); continue; } if (await m.locator('[data-offer]').count()) { await m.locator('[data-offer]').first().click(); continue; } if (await m.locator('[data-modal]').count()) { await m.locator('[data-modal] button').last().click(); continue; } await go(m, 'herd', 'market'); await m.click('[data-next-day]'); const s = await now(); if (new Date(s.date).getUTCDay() === 1) return s; } };
+  t = await monday();
+  check('Wages are paid on Monday and shown in the accounts', t.finance.season.wages > 0 && t.finance.season.shop > 0 && t.finance.debtWeeks === 0, `$${t.finance.season.wages} wages`);
+  await load((s) => { s.money = -50000; s.finance.debtWeeks = 2; s.rivalOffer = null; s.sponsorshipOffer = null; s.competition = null; const d = new Date(s.date); d.setUTCDate(d.getUTCDate() - 1); s.date = d.toISOString(); });
+  await m.click('[data-continue]'); t = await now(); const herd = t.goats.length;
+  check('Three Mondays in debt and the board sells a goat', t.rivalOffer?.debt === true && await m.locator('[data-offer="decline"]').count() === 0 && t.finance.debtWeeks === 0);
+  await m.click('[data-offer="accept"]'); t = await now();
+  check('The money from that sale reaches the club', t.goats.length === herd - 1 && t.money > -50000 - t.finance.season.wages);
+
+  // Scouts, and the market once the window shuts
+  await load((s) => { s.money = 200000; s.rivalOffer = null; });
+  await go(m, 'herd', 'market'); await m.click('[data-option="scout"]'); await m.click('[data-send="villages"]'); t = await now();
+  check('Sending a scout costs money and takes time', t.money < 200000 && t.scouting.trip.days === 9 && await m.locator('[data-trip="villages"]').count() === 1);
+  await load((s) => { s.scouting.trip.days = 1; s.rivalOffer = null; s.competition = null; });
+  await m.click('[data-continue]'); t = await now();
+  check('The scout comes back with goats and Continue stops for it', t.scouting.trip === null && t.scouting.finds.length >= 2 && t.scouting.finds.every(g => g.listing.kind === 'scout' && g.age <= 2));
+  t = await load((s) => { s.rivalOffer = null; s.sponsorshipOffer = null; s.competition = null; s.leagueTables[s.farm.leagueLevel].forEach(x => { x.P = 6; }); });
+  await go(m, 'home'); await go(m, 'herd', 'market');
+  check('Late in the season the window is shut', await m.locator('[data-window="shut"]').count() === 1 && await m.locator('[data-buy]').count() === 0 && await m.locator('[data-next-day]').count() === 0);
+  await go(m, 'herd', 'mine'); await m.locator('[data-goat] button').first().click();
+  check('Goats cannot be sold while the window is shut', await m.locator('[data-sell]').count() === 0);
+  await m.close();
 
   // Team rename (unlocks after 100 matches): refuses an existing team's name, accepts a new one
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); s.record.totalMatches = 100; localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });

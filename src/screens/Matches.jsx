@@ -4,7 +4,8 @@ import { Badge, Icon, PageTitle } from '../components/Art';
 import { PastMatch } from './MatchDay';
 import { calcAWMP } from '../utils';
 import { leagueStructure } from '../constants';
-import { getFixtures, sortTable, daysBetween, isMatchPending } from '../planner';
+import { getFixtures, sortTable, isMatchPending } from '../planner';
+import { daysBetween } from '../transfers';
 import { shortDate, plural, STAT_NAMES } from '../format';
 
 const cell = 'py-2 border-b border-line text-right';

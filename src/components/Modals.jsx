@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Button, Fitness, GoatOption, GrowthBar, Line, Segments, Sheet } from './Shared';
-import { Face } from './Art';
+import { Button, Fitness, GoatOption, Line, Segments, Sheet } from './Shared';
 import { tacticalRoles, worldCupTeams } from '../constants';
 import { getAbility } from '../rules';
-import { money, ordinal, potentialText } from '../format';
+import { money, ordinal } from '../format';
 
 const byAbility = (goats) => [...goats].sort((a, b) => getAbility(b) - getAbility(a));
 
@@ -27,23 +26,6 @@ export const CaptainModal = ({ goats, captainId, onConfirm }) => {
     );
 };
 
-const OfferGoat = ({ goat, label }) => (
-    <div className="py-3 border-t border-line space-y-1.5"><div className="flex items-center gap-4 pb-1"><Face goat={goat} size={64} rated /><span><span className="text-sm text-mute block">{label}</span><strong className="text-base">{goat.name}</strong></span></div><GrowthBar goat={goat} /><div className="flex justify-between text-sm text-mute"><span>{potentialText(goat)}</span><span>age {goat.age}</span><span>{money(goat.value)}</span></div></div>
-);
-export const RivalOfferModal = ({ offer, onAccept, onDecline }) => {
-    if (offer.type === 'forced') return (
-        <Sheet name="offer" icon="letter" title="The board has sold a goat" intro={`${offer.rivalName} offered ${money(offer.price)} for ${offer.goat.name}. The board said yes before you had finished your tea.`} footer={<Button kind="main" className="w-full" onClick={onAccept} data-offer="accept">Take the money</Button>}><OfferGoat goat={offer.goat} label="Leaving" /></Sheet>
-    );
-    const trade = offer.type === 'trade';
-    return (
-        <Sheet name="offer" icon="letter" title={trade ? 'Swap offer' : `${money(offer.price)} bid`} intro={trade ? `${offer.rivalName} want to swap goats.` : `${offer.rivalName} want to buy ${offer.goat.name}. Selling straight away would pay ${money(offer.goat.value * 0.6)}.`}
-            footer={<><Button className="flex-1" onClick={onDecline} data-offer="decline">Turn down</Button><Button kind="kit" className="flex-1" onClick={onAccept} data-offer="accept">{trade ? 'Swap' : 'Sell'}</Button></>}>
-            <OfferGoat goat={offer.goat} label="You give" />{trade && <OfferGoat goat={offer.tradeGoat} label="You get" />}
-            <p className="text-sm text-mute pt-3 border-t border-line">Turning them down costs {offer.goat.name} some morale.</p>
-        </Sheet>
-    );
-};
-
 export const SponsorshipModal = ({ offer, onAccept, onDecline }) => (
     <Sheet name="sponsor" icon="sponsor" title={`${money(offer.amount)} sponsorship`} intro={`${offer.sponsorName} would like their name on your goats for the season.`} footer={<><Button className="flex-1" onClick={onDecline} data-offer="decline">Turn down</Button><Button kind="kit" className="flex-1" onClick={onAccept} data-offer="accept">Sign</Button></>}>
         <p className="text-mute">You are paid now. Herds with better milk and wool attract bigger offers.</p>
@@ -55,9 +37,9 @@ export const SeasonSummaryModal = ({ data, onContinue }) => {
     return (
         <Sheet name="season" icon={moved === 'Promoted' || data.finalPosition === 1 ? 'matches' : moved ? 'trophy-wooden-spoon' : 'club'} title={moved ? `${moved}!` : `Season ${data.season} complete`} intro={moved ? `Season ${data.season} is over, and so is your time in this league.` : 'The board has read your report. Most of it.'} footer={<Button kind="kit" className="w-full" onClick={onContinue}>Start next season</Button>}>
             <div className="bg-kit text-deep rounded-md p-4 flex justify-between items-end gap-4 mb-3"><div><div className="font-semibold">You finished</div><div className="title text-[60px] mt-1">{ordinal(data.finalPosition)}</div></div><div className="text-right font-bold">{data.wins} won<br />{data.draws} drawn<br />{data.losses} lost</div></div>
-            <Line label="Shop income" value={money(data.shopIncome)} /><Line label="Replica kits" value={money(data.replicaKitIncome)} /><Line label="Money before tax" value={money(data.preTaxMoney)} /><Line label={`Tax at ${data.taxPct}%`} value={money(data.taxAmount)} />
+            {data.accounts && <><Line label="Prizes" value={money(data.accounts.prizes)} /><Line label="Sponsors" value={money(data.accounts.sponsors)} /></>}<Line label="Shop income" value={money(data.shopIncome)} /><Line label="Replica kits" value={money(data.replicaKitIncome)} />{data.accounts && <><Line label="Wages" value={money(-data.accounts.wages)} /><Line label="Goats bought and sold" value={money(data.accounts.sold - data.accounts.bought)} /></>}<Line label="Money before tax" value={money(data.preTaxMoney)} />{data.taxAmount > 0 && <Line label={`Tax at ${data.taxPct}%`} value={money(-data.taxAmount)} />}
             {data.MVP && <Line label="Most valuable goat" value={data.MVP} />}
-            <p className="text-mute border-t border-line pt-3">{data.taxNote}</p>
+            <p className="text-mute border-t border-line pt-3">{data.preTaxMoney < 0 ? 'No tax to pay. There is nothing to tax.' : data.taxNote}</p>
         </Sheet>
     );
 };

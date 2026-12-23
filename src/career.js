@@ -1,5 +1,6 @@
 // Starting a career and moving it on to the next season.
-import { processEndOfSeason, generateMarketGoats } from './engine';
+import { processEndOfSeason } from './engine';
+import { beginSeason, newFinance, newScouting } from './transfers';
 import { createGoat, createYouthIntake, getUniqueId, generateStat, recalculateValue } from './utils';
 import { majorTournamentsPool, rivalHerdNames, europeanTeams } from './constants';
 import { DIFFICULTIES, RULES_VERSION, startingQuality } from './rules';
@@ -47,7 +48,7 @@ export const createNewGame = (profile) => {
         herder: { name: herderName, style: profile.style, stats: { level: 1, xp: 0, nextLevelXp: 100, tacticalNous: 5, motivation: 5, scouting: 5 } }, 
         farm: { name: fName, reputation: profile.herd.reputation, kitColor: kitCol, formation: null, captainId: null, inventory: { farmingTools: 0 }, buildings: { trainingPitch: 1, stadium: 1, shop: 1, kitStore: 1, medicalCentre: 1, youthAcademy: 1 }, leagueLevel: profile.herd.leagueLevel }, 
         following: { fans: profile.herd.startFans },
-        goats: initialGoats, assistantHerders: [], marketGoats: generateMarketGoats(profile.herd.leagueLevel), money: money, date: startDate, competition: null, news: [{message: `Welcome to ${fName}! Get settled in.`, type: 'good'}], scheduledCompetitions: pickedComps, 
+        goats: initialGoats, assistantHerders: [], marketGoats: [], scouting: newScouting(), finance: newFinance(1), money: money, date: startDate, competition: null, news: [{message: `Welcome to ${fName}! Get settled in.`, type: 'good'}], scheduledCompetitions: pickedComps, 
         league: { seasonNumber: 1, status: 'active', seasonDay: 0, offSeasonEndDate: null, qualifiedForChampionsBleat: false, goatsUsedThisSeason: [], hasRolledDiceThisSeason: false }, 
         leagueTables: allLeagueTables, 
         record: { wins: 0, losses: 0, draws: 0, totalMatches: 0, biggestWinMargin: 0, biggestLossMargin: 0, currentWinStreak: 0, longestWinStreak: 0, currentLossStreak: 0, longestLossStreak: 0, goatAppearances: {}, managerAwards: {}, turnipSquaredAchieved: false }, 
@@ -56,7 +57,7 @@ export const createNewGame = (profile) => {
         nationalCup: { isActive: isPlayerInCup, currentRound: 'Round of 32', bracket: initialCupBracket, nextMatchDate: cupNextDate, nextOpponent: cupNextOpp },
         worldCup: { isActive: false, playerCountry: null, playerSquadIds: [], stage: 'group', currentRound: null, groups: null, bracket: null, nextMatchDate: null, nextOpponent: null }
     };
-    return initialState;
+    return beginSeason(initialState);
 };
 
 // Names a captain for the season, with a small permanent boost.
@@ -99,5 +100,5 @@ export const startNextSeason = (prev) => {
     if (nextState.league.seasonNumber % 4 === 1 && nextState.league.seasonNumber > 1) {
         nextState.needsWorldCupSetup = true;
     }
-    return nextState;
+    return beginSeason(nextState);
 };

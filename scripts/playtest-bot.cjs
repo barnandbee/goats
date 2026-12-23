@@ -63,6 +63,15 @@ const pageStep = () => {
     }
     if (kind === 'season') return click(footer, 'next-season');
     if (kind === 'sponsor') return click(modal.querySelector('[data-offer="accept"]'), 'sponsor-accept');
+    if (kind === 'bid') { // haggling over someone else's goat
+        const pay = modal.querySelector('[data-pay-asking]:not([disabled])'); const bid = modal.querySelector('[data-bid]:not([disabled])'); const roll = Math.random();
+        if (roll < 0.3 && modal.querySelector('[data-dial]')) return click(modal.querySelector('[data-dial] [aria-label="Less"]:not([disabled])') || modal.querySelector('[aria-label="Close"]'), 'bid-lower');
+        if (roll < 0.75 && bid) return click(bid, 'bid');
+        return pay ? click(pay, 'bid-pay-asking') : click(modal.querySelector('[aria-label="Close"]') || footer, 'bid-leave');
+    }
+    if (kind === 'offer' && modal.querySelector('[data-ask-send]')) return click(modal.querySelector('[data-ask-send]'), 'rival-ask-more');
+    if (kind === 'offer' && Math.random() < 0.5 && modal.querySelector('[data-ask-more]')) return click(modal.querySelector('[data-ask-more]'), 'rival-haggle');
+    if (kind === 'offer' && Math.random() < 0.3) return click(modal.querySelector('[data-offer="accept"]') || modal.querySelector('[data-offer]'), 'rival-accept');
     if (kind === 'offer') { const no = modal.querySelector('[data-offer="decline"]'); return no ? click(no, 'rival-decline') : click(modal.querySelector('[data-offer="accept"]'), 'rival-forced'); }
     if (kind) return `no-action: unknown dialog ${kind}`;
     const exhibition = document.querySelector('[data-need="exhibition"]') || document.querySelector('[data-enter-exhibition]:not([disabled])');
@@ -85,7 +94,8 @@ const pageExplore = async (kind) => {
         for (const [s, t] of [['home'], ['herd', 'mine'], ['herd', 'market'], ['training'], ['matches'], ['club', 'buildings'], ['club', 'manager'], ['club', 'awards'], ['club', 'game']]) await go(s, t);
         await go('herd'); const card = pick(enabled('[data-goat] > button')); if (card) { await press(card); await press(document.querySelector('[data-back]')); }
     }
-    if (kind === 'buy') { await go('herd', 'market'); if (Math.random() < 0.5) await press(document.querySelector('main [data-option="rival"]')); const b = enabled('main [data-buy]')[0]; if (b) await press(b); else result = 'buy-none'; }
+    if (kind === 'buy') { await go('herd', 'market'); await press(document.querySelector(`main [data-option="${pick(['sale', 'sale', 'star', 'scout'])}"]`)); const b = pick(enabled('main [data-buy]').slice(0, 5)); if (b) await press(b); else result = 'buy-none'; }
+    if (kind === 'scout') { await go('herd', 'market'); await press(document.querySelector('main [data-option="scout"]')); const b = pick(enabled('main [data-send]')); if (b) await press(b); else result = 'scout-none'; }
     if (kind === 'upgrade') { await go('club'); const b = pick(enabled('main [data-upgrade]')); if (b) await press(b); else result = 'upgrade-none'; }
     if (kind === 'training') {
         await go('training');
@@ -98,7 +108,7 @@ const pageExplore = async (kind) => {
     if (kind === 'tool') { await go('training'); const b = enabled('[data-tools] button')[0]; if (b) await press(b); else result = 'tool-none'; }
     if (kind === 'sell') {
         await go('herd'); const cards = enabled('[data-goat] > button');
-        if (cards.length > 8) { await press(cards[cards.length - 1]); await press(document.querySelector('[data-sell]')); await press(document.querySelector('[data-sell]')); } else result = 'sell-none';
+        if (cards.length > 8) { await press(cards[cards.length - 1]); const list = document.querySelector('[data-for-sale="no"]'); const sell = document.querySelector('[data-sell]'); if (!sell) result = 'sell-window-shut'; else if (list && Math.random() < 0.5) { await press(list); await press(document.querySelector('[data-back]')); result = 'sell-invite-bids'; } else { await press(sell); await press(document.querySelector('[data-sell]')); } } else result = 'sell-none';
     }
     await go('home');
     return result;
@@ -116,7 +126,8 @@ const checkState = (s) => {
         if (node && typeof node === 'object') for (const [k, v] of Object.entries(node)) walk(v, path ? `${path}.${k}` : k);
     };
     walk({ money: s.money, fans: s.following?.fans, goats: s.goats, leagueTables: s.leagueTables, herder: s.herder }, '');
-    if (s.money < 0) problems.push(`negative money ${s.money}`);
+    if (s.money < 0 && s.finance.debtWeeks > 2) problems.push(`in debt for ${s.finance.debtWeeks} weeks and the board has done nothing`);
+    if (s.marketGoats.some(g => !g.listing || !isFinite(g.listing.ask) || !(g.listing.floor <= g.listing.ask * 1.5))) problems.push('broken market listing');
     for (const [name, c] of [['nationalCup', s.nationalCup], ['championsBleat', s.championsBleat], ['worldCup', s.worldCup]]) {
         if (c?.isActive && c.nextMatchDate && day(c.nextMatchDate) < today && !s.competition) problems.push(`${name} active but its next match (${day(c.nextMatchDate)}) is in the past (today ${today}): match was skipped`);
     }
@@ -148,7 +159,7 @@ const playRun = async (browser, run) => {
         try { action = await p.evaluate(pageStep); } catch (e) { errors.push('bot: ' + e.message); break; }
         counts[action] = (counts[action] || 0) + 1;
         if (['continue', 'match-continue'].includes(action) && Math.random() < 0.6 && !await p.locator('[data-modal]').count()) {
-            const kinds = ['visit', 'buy', 'upgrade', 'training', 'training', 'tool', 'sell'];
+            const kinds = ['visit', 'buy', 'buy', 'scout', 'upgrade', 'training', 'training', 'tool', 'sell'];
             const done = await p.evaluate(pageExplore, kinds[Math.floor(Math.random() * kinds.length)]);
             counts['explore-' + done] = (counts['explore-' + done] || 0) + 1;
         }

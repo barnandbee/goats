@@ -1,58 +1,100 @@
 import { useState } from 'react';
 import { Button, Fact, Fitness, GoatTags, GrowthBar, Segments } from '../components/Shared';
-import { Face, PageTitle } from '../components/Art';
+import { Badge, Face, Icon, PageTitle } from '../components/Art';
+import { clubColour } from '../art/badge';
+import { asked, getInterest, getWindow, isNewSigning } from '../transfers';
 import { NO_CLUB } from '../art/render';
-import { getAbility, getPotentialRange, quickSalePrice, FULL_KNOWLEDGE, INTENSITIES, MATCH_STATS, PRODUCTION_STATS, TRAIT_EFFECTS } from '../rules';
+import { getAbility, getDifficulty, getPotentialRange, nicePrice, quickSalePrice, tripCost, wageOf, FULL_KNOWLEDGE, INTENSITIES, MATCH_STATS, PRODUCTION_STATS, SELLERS, TRAIT_EFFECTS, TRIPS } from '../rules';
 import { trainingRegimes } from '../constants';
-import { money, describeGains, plural, nameSize, STAT_NAMES, potentialText } from '../format';
+import { money, describeGains, plural, nameSize, shortDate, STAT_NAMES, potentialText } from '../format';
 
 const SORTS = [
     { id: 'ability', name: 'Ability', by: getAbility }, { id: 'potential', name: 'Potential', by: g => { const r = getPotentialRange(g); return r.low + r.high; } },
-    { id: 'condition', name: 'Fitness', by: g => g.condition }, { id: 'value', name: 'Value', by: g => g.value }, { id: 'age', name: 'Youngest', by: g => -g.age }
+    { id: 'condition', name: 'Fitness', by: g => g.condition }, { id: 'value', name: 'Value', by: g => g.value }, { id: 'wage', name: 'Wages', by: g => wageOf(g) }, { id: 'age', name: 'Youngest', by: g => -g.age }
 ];
 
-const GoatCard = ({ goat, kit, captainId, onSelect, children }) => (
+const GoatCard = ({ goat, kit, captainId, price, onSelect, children }) => (
     <div className="border-t border-line lg:border lg:rounded-md" data-goat={goat.name}>
         <button type="button" onClick={() => onSelect(goat)} className="w-full text-left grid grid-cols-[64px_minmax(0,1fr)] gap-3.5 py-3 lg:px-4 hover:bg-panel transition-colors">
             <Face goat={goat} kit={kit} size={64} rated />
             <span className="flex flex-col gap-1.5">
                 <span className="flex justify-between gap-2"><span className="font-bold text-base flex flex-wrap items-center gap-x-1.5 gap-y-1">{goat.name} <GoatTags goat={goat} captainId={captainId} /></span><span className="text-mute whitespace-nowrap">age {goat.age}</span></span>
                 <GrowthBar goat={goat} />
-                <span className="flex justify-between gap-2 text-[13px] text-mute"><span>{potentialText(goat)}</span><Fitness value={goat.condition} /><span>{money(goat.value)}</span></span>
+                <span className="flex justify-between gap-2 text-[13px] text-mute"><span>{potentialText(goat)}</span><Fitness value={goat.condition} /><span>{price}</span></span>
             </span>
         </button>
         {children}
     </div>
 );
 
-export const HerdScreen = ({ state, tab, setTab, rivalGoats, onSelectGoat, onBuy, onNextDay, canPlayDay }) => {
-    const [sort, setSort] = useState('ability');
-    const [source, setSource] = useState('free');
-    const order = SORTS.find(s => s.id === sort).by;
-    const market = tab === 'market';
-    const goats = [...(market ? (source === 'free' ? state.marketGoats || [] : rivalGoats) : state.goats)].sort((a, b) => order(b) - order(a));
+// Someone else's goat: who owns it, how they feel about selling, and a way to bid
+const Listing = ({ goat, state, onSelect, onBid }) => {
+    const { kind, club, mood, ask, off } = goat.listing; const { status } = getInterest(state, goat); const short = state.money < nicePrice(ask * 0.5);
+    const blocked = off ? 'Talks are off' : status === 'refuses' ? "Won't join yet" : short ? 'Too expensive' : null;
+    return (
+        <GoatCard goat={goat} kit={kind === 'stray' || kind === 'scout' ? NO_CLUB : clubColour(club)} price={`${money(asked(state, goat))} a week`} onSelect={onSelect}>
+            <div className="pb-3 lg:px-4 flex items-center justify-between gap-3">
+                {kind === 'stray' ? <span className="text-sm text-mute">Nobody's goat. Free to a good home.</span>
+                    : <span className="flex items-center gap-2.5 min-w-0">{kind === 'scout' ? <Icon name="trip" /> : <Badge name={club} />}<span className="text-sm leading-tight min-w-0"><span className="block font-bold">{club}</span><span className="block text-mute">{status === 'refuses' ? 'This goat wants a bigger club' : status === 'persuade' ? 'Wants extra wages to join you' : SELLERS[mood].hint}</span></span></span>}
+                <Button kind={blocked ? 'quiet' : 'kit'} disabled={!!blocked} onClick={() => onBid(goat)} className="shrink-0 !px-3.5 min-w-[118px]" data-buy>{blocked || (kind === 'stray' ? 'Take in' : money(ask))}</Button>
+            </div>
+        </GoatCard>
+    );
+};
+
+const Scouts = ({ state, onSend }) => {
+    const { trip } = state.scouting; const away = trip && TRIPS.find(t => t.id === trip.id);
+    if (away) return <div className="border-t border-line py-3.5 flex items-center gap-3.5" data-trip={away.id}><Icon name="trip" size={48} /><div><strong className="block text-base">Your scout is in: {away.name.toLowerCase()}</strong><span className="text-mute">Back in {plural(trip.days, 'day')}. No postcards so far.</span></div></div>;
+    return (
+        <div className="lg:grid lg:grid-cols-3 lg:gap-3" data-trips>
+            {TRIPS.map(t => { const cost = tripCost(t, state.farm.leagueLevel); return (
+                <div key={t.id} className="border-t border-line py-3 lg:border lg:rounded-md lg:p-4 flex items-center gap-3">
+                    <div className="flex-1 min-w-0"><strong className="block text-base">{t.name}</strong><span className="block text-sm text-mute">{t.desc}. {plural(t.days, 'day')}.</span></div>
+                    <Button kind={state.money >= cost ? 'plain' : 'quiet'} disabled={state.money < cost} onClick={() => onSend(t.id)} className="shrink-0 !px-3.5 min-w-[92px]" data-send={t.id}>{money(cost)}</Button>
+                </div>
+            ); })}
+        </div>
+    );
+};
+
+const Market = ({ state, order, sorter, onSelectGoat, onBid, onSendScout, onNextDay, canPlayDay }) => {
+    const [source, setSource] = useState('sale'); const market = getWindow(state); const finds = state.scouting.finds;
+    const kinds = { sale: ['sale', 'stray'], star: ['star'] };
+    const goats = [...(source === 'scout' ? finds : state.marketGoats.filter(g => kinds[source].includes(g.listing.kind)))].sort((a, b) => order(b) - order(a));
+    const note = { sale: 'Goats around the standard of your league. Prices are where the talking starts.', star: 'Better than your league, from clubs above you. They charge extra, and not every goat will come.', scout: 'Goats your scout finds are known only to you, and wait until a window shuts.' }[source];
+    return (
+        <>
+            <Segments label="Where goats come from" className="mb-3 lg:max-w-md" value={source} onChange={setSource} options={[{ id: 'sale', name: 'For sale' }, { id: 'star', name: 'Bigger clubs' }, { id: 'scout', name: finds.length ? `Scouts (${finds.length})` : 'Scouts' }]} />
+            <div className="flex justify-between items-center gap-3 border-t border-line py-2.5" data-window={market.open ? 'open' : 'shut'}>
+                <span className="flex items-center gap-3"><Icon name={market.open && !market.lastDay ? 'deal' : market.open ? 'deadline' : 'locked'} size={48} /><span><strong className="block">{market.lastDay ? 'Deadline day' : market.open ? `Open until ${shortDate(market.closes)}` : 'The transfer window is shut'}</strong><span className="text-sm text-mute">{market.open ? `You have ${money(state.money)}` : market.opens ? `It opens on ${shortDate(market.opens)}` : 'It opens when next season starts'}</span></span></span>
+                {market.open && <Button kind="quiet" onClick={onNextDay} disabled={!canPlayDay} data-next-day>Wait a day</Button>}
+            </div>
+            {source === 'scout' && <Scouts state={state} onSend={onSendScout} />}
+            {(market.open || source === 'scout' || goats.length > 0) && <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-2 py-3 border-t border-line"><p className="text-sm text-mute max-w-[32rem]">{note}</p>{goats.length > 1 && sorter}</div>}
+            {goats.length === 0 && !market.open && source !== 'scout' && <p className="border-t border-line py-6 text-mute">Nobody is selling today. Scouts can still travel, so there is somebody to bid for when it opens.</p>}
+            {goats.length === 0 && (market.open || source === 'scout') && <p className="border-t border-line py-6 text-mute">{source === 'scout' ? 'Nothing in the notebook but a drawing of a gate.' : 'No goats here today.'}</p>}
+            <div className="lg:grid lg:grid-cols-2 lg:gap-3" data-goat-list>{goats.map(g => (market.open || g.listing.kind === 'stray' ? <Listing key={g.id} goat={g} state={state} onSelect={onSelectGoat} onBid={onBid} /> : <GoatCard key={g.id} goat={g} kit={NO_CLUB} price={`${money(asked(state, g))} a week`} onSelect={onSelectGoat} />))}</div>
+        </>
+    );
+};
+
+export const HerdScreen = ({ state, tab, setTab, onSelectGoat, onBid, onSendScout, onNextDay, canPlayDay }) => {
+    const [sort, setSort] = useState('ability'); const order = SORTS.find(s => s.id === sort).by; const pay = (g) => wageOf(g, getDifficulty(state));
+    const sorter = <label className="flex items-center gap-2 text-sm text-mute">Sort by <select value={sort} onChange={e => setSort(e.target.value)} className="field !w-auto font-bold">{SORTS.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>;
+    const goats = [...state.goats].sort((a, b) => order(b) - order(a));
     return (
         <div className="px-4 lg:px-0">
             <div className="lg:flex lg:justify-between lg:items-end lg:gap-8 pb-3">
                 <PageTitle icon="herd" className="pt-1 pb-4 lg:pb-0">Herd</PageTitle>
                 <Segments label="Herd or market" className="lg:w-80" value={tab} onChange={setTab} options={[{ id: 'mine', name: 'My herd' }, { id: 'market', name: 'Market' }]} />
             </div>
-            {market && <Segments label="Where goats come from" className="mb-3 lg:max-w-md" value={source} onChange={setSource} options={[{ id: 'free', name: 'Free agents' }, { id: 'rival', name: 'Rival clubs' }]} />}
-            <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-2 pb-3">
-                <p className="text-sm text-mute max-w-[32rem]">{market
-                    ? (source === 'free' ? 'Around the standard of your league. New goats every day.' : 'Better than your league, at two and a half times the price.')
-                    : <>White is ability today. <strong className="text-kit">Colour</strong> is where scouts think potential lies.</>}</p>
-                <label className="flex items-center gap-2 text-sm text-mute">Sort by <select value={sort} onChange={e => setSort(e.target.value)} className="field !w-auto font-bold">{SORTS.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-            </div>
-            {market && <div className="flex justify-between items-center gap-3 border-t border-line py-2.5"><span>You have <strong>{money(state.money)}</strong></span>{source === 'free' && <Button kind="quiet" onClick={onNextDay} disabled={!canPlayDay} data-next-day>Wait a day</Button>}</div>}
-            {goats.length === 0 && <p className="border-t border-line py-6 text-mute">{market ? 'No goats for sale today.' : 'Your herd is empty. The field is very quiet.'}</p>}
-            <div className="lg:grid lg:grid-cols-2 lg:gap-3" data-goat-list>
-                {goats.map(g => (
-                    <GoatCard key={g.id} goat={g} kit={market ? NO_CLUB : undefined} captainId={market ? null : state.farm.captainId} onSelect={onSelectGoat}>
-                        {market && <div className="pb-3 lg:px-4"><Button kind={state.money >= g.value ? 'kit' : 'quiet'} disabled={state.money < g.value} onClick={() => onBuy(g)} className="w-full" data-buy>{state.money >= g.value ? `Buy for ${money(g.value)}` : `${money(g.value - state.money)} short`}</Button></div>}
-                    </GoatCard>
-                ))}
-            </div>
+            {tab === 'market' ? <Market state={state} order={order} sorter={sorter} onSelectGoat={onSelectGoat} onBid={onBid} onSendScout={onSendScout} onNextDay={onNextDay} canPlayDay={canPlayDay} /> : (
+                <>
+                    <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-2 pb-3"><p className="text-sm text-mute max-w-[32rem]">White is ability today. <strong className="text-kit">Colour</strong> is where scouts think potential lies.</p>{sorter}</div>
+                    {goats.length === 0 && <p className="border-t border-line py-6 text-mute">Your herd is empty. The field is very quiet.</p>}
+                    <div className="lg:grid lg:grid-cols-2 lg:gap-3" data-goat-list>{goats.map(g => <GoatCard key={g.id} goat={g} captainId={state.farm.captainId} price={sort === 'wage' ? `${money(pay(g))} a week` : money(g.value)} onSelect={onSelectGoat} />)}</div>
+                </>
+            )}
         </div>
     );
 };
@@ -81,7 +123,7 @@ export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
     const matches = state.record.goatAppearances?.[goat.name] || 0;
     return (
         <article className="px-4 lg:px-0" data-goat-page={goat.name}>
-            <div className="flex justify-between items-center"><button type="button" onClick={onBack} className="min-h-[44px] font-bold hover:text-kit" data-back>Back to {backTo}</button>{goat.youth && <span className="text-sm text-mute">Academy goat</span>}</div>
+            <div className="flex justify-between items-center"><button type="button" onClick={onBack} className="min-h-[44px] font-bold hover:text-kit" data-back>Back to {backTo}</button>{owned ? goat.youth && !goat.arrived && <span className="text-sm text-mute">Academy goat</span> : goat.listing?.club && <span className="text-sm text-mute flex items-center gap-2">{goat.listing.kind === 'scout' ? <Icon name="trip" /> : <Badge name={goat.listing.club} />}{goat.listing.club}</span>}</div>
             <div className="flex justify-between items-end gap-3 pt-1 pb-2">
                 <Face goat={goat} kit={owned ? undefined : NO_CLUB} size={96} />
                 <div className="flex-1 min-w-0"><h1 className="title !leading-[.8] break-words" style={nameSize(goat.name, 52, '100vw - 210px')}>{goat.name}</h1><div className="flex gap-1.5 mt-2 empty:hidden"><GoatTags goat={goat} captainId={owned ? state.farm.captainId : null} /></div></div>
@@ -94,7 +136,7 @@ export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
                         <div className="flex justify-between items-baseline gap-3"><h2 className="heading">{potentialText(goat)}</h2><span className="text-sm text-mute text-right">{(goat.scoutKnowledge ?? FULL_KNOWLEDGE) >= FULL_KNOWLEDGE ? 'potential, fully scouted' : 'potential, still being scouted'}</span></div>
                         <GrowthBar goat={goat} tall />
                     </div>
-                    <div className={`${row} flex flex-wrap justify-between gap-3`}><Fact label="Age" value={goat.age} /><Fact label="Fitness" value={`${goat.condition}%`} /><Fact label="Morale" value={`${goat.morale}%`} /><Fact label="Value" value={money(goat.value)} /></div>
+                    <div className={`${row} flex flex-wrap justify-between gap-3`}><Fact label="Age" value={goat.age} /><Fact label="Fitness" value={`${goat.condition}%`} /><Fact label="Morale" value={`${goat.morale}%`} /><Fact label="Value" value={money(goat.value)} /><Fact label="Weekly wage" value={money(owned ? wageOf(goat, getDifficulty(state)) : asked(state, goat))} /></div>
                     {goat.form?.length > 0 && <div className={`${row} flex justify-between gap-3`} data-form><span className="text-mute">Match ratings, latest first</span><strong>{goat.form.map(n => n.toFixed(1)).join(', ')}</strong></div>}
                     {goat.traits.map(t => <div key={t.name} className={row}><div className="font-bold">{t.name}</div><div className="text-sm text-mute">{t.desc} {TRAIT_EFFECTS[t.name] && <span className="text-ink">{TRAIT_EFFECTS[t.name].text}.</span>}</div></div>)}
                     {owned && (
@@ -110,14 +152,19 @@ export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
     );
 };
 
-// Sell needs a second tap, so a goat can't be sold by accident
-export const GoatActions = ({ goat, owned, funds, onTrain, onSell, onBuy }) => {
-    const [sure, setSure] = useState(false);
-    if (!owned) return <Button kind="kit" className="w-full" disabled={funds < goat.value} onClick={() => onBuy(goat)} data-buy>{funds >= goat.value ? `Buy for ${money(goat.value)}` : `${money(goat.value - funds)} short`}</Button>;
+// Selling straight away needs a second tap, so a goat can't be sold by accident
+export const GoatActions = ({ goat, owned, state, onTrain, onSell, onForSale, onBid }) => {
+    const [sure, setSure] = useState(false); const market = getWindow(state);
+    if (!owned) {
+        const { status } = getInterest(state, goat); const { kind, off, ask } = goat.listing || {}; const open = market.open || kind === 'stray';
+        const blocked = !goat.listing || !open ? 'The transfer window is shut' : off ? 'Talks are off' : status === 'refuses' ? "Won't join a club your size yet" : state.money < nicePrice(ask * 0.5) ? 'Too expensive' : null;
+        return <Button kind={blocked ? 'quiet' : 'kit'} className="w-full" disabled={!!blocked} onClick={() => onBid(goat)} data-buy>{blocked || (kind === 'stray' ? 'Take in' : `Make a bid (they want ${money(ask)})`)}</Button>;
+    }
     return (
         <div className="grid grid-cols-2 gap-2.5 w-full">
-            <Button kind="kit" onClick={onTrain}>Change training</Button>
-            <Button kind={sure ? 'main' : 'plain'} onClick={() => (sure ? onSell(goat) : setSure(true))} onBlur={() => setSure(false)} data-sell>{sure ? 'Tap again to sell' : `Sell for ${money(quickSalePrice(goat))}`}</Button>
+            {!market.open || isNewSigning(state, goat) ? <Button kind="kit" onClick={onTrain}>Change training</Button> : <Button kind={goat.forSale ? 'quiet' : 'kit'} className="!px-2" onClick={() => onForSale(goat, !goat.forSale)} data-for-sale={goat.forSale ? 'yes' : 'no'}>{goat.forSale ? 'Take off the market' : 'Invite bids'}</Button>}
+            {market.open ? <Button kind={sure ? 'main' : 'plain'} className="!px-2" onClick={() => (sure ? onSell(goat) : setSure(true))} onBlur={() => setSure(false)} data-sell>{sure ? 'Tap again to sell' : `Sell now for ${money(quickSalePrice(goat))}`}</Button>
+                : <Button kind="quiet" className="!px-2 text-sm" disabled>{market.opens ? `Selling opens ${shortDate(market.opens)}` : 'Selling opens next season'}</Button>}
         </div>
     );
 };

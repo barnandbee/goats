@@ -2,7 +2,8 @@ import { GrowthBar, Section, Fitness } from '../components/Shared';
 import { Badge, Face, Icon } from '../components/Art';
 import { LeagueTable, Results } from './Matches';
 import { getAbility } from '../rules';
-import { getFixtures, getNeeds, sortTable, bestThree, averageAbility, isMatchPending, daysBetween } from '../planner';
+import { getFixtures, getNeeds, sortTable, bestThree, averageAbility, isMatchPending } from '../planner';
+import { daysBetween } from '../transfers';
 import { leagueStructure, trainingRegimes } from '../constants';
 import { money, plural, weekday, newsText, describeGains, nameSize, potentialText } from '../format';
 
@@ -102,7 +103,7 @@ export const Home = ({ state, wide, stopNote, onOpen, onSelectGoat, onEnterExhib
     );
     const club = (
         <div className="border-y border-line py-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-mute">
-            <span className="flex items-center gap-1.5"><Icon name="money" /><span className="sr-only">Money </span><strong className="text-ink">{money(state.money)}</strong></span><span className="flex items-center gap-1.5"><Icon name="fans" /><strong className="text-ink">{state.following.fans.toLocaleString('en-US')}</strong> fans</span><span className="flex items-center gap-1.5"><Icon name="herd" /><strong className="text-ink">{state.goats.length}</strong> goats</span>
+            <button type="button" onClick={() => onOpen('club', 'buildings')} className="flex items-center gap-1.5 min-h-[44px] -my-2.5 hover:underline" data-open-money><Icon name="money" /><span className="sr-only">Money </span><strong className="text-ink">{money(state.money)}</strong></button><span className="flex items-center gap-1.5"><Icon name="fans" /><strong className="text-ink">{state.following.fans.toLocaleString('en-US')}</strong> fans</span><span className="flex items-center gap-1.5"><Icon name="herd" /><strong className="text-ink">{state.goats.length}</strong> goats</span>
         </div>
     );
     const newsList = (

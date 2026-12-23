@@ -1,7 +1,7 @@
 // Small helpers for showing things on screen.
 import { describePotential } from './rules';
 
-export const money = (n) => `$${Math.round(n || 0).toLocaleString('en-US')}`;
+export const money = (n) => `${Math.round(n || 0) < 0 ? '-' : ''}$${Math.abs(Math.round(n || 0)).toLocaleString('en-US')}`;
 export const capitalise = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const ordinal = (n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`; // table positions, 1-8

@@ -1,11 +1,13 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 import { beginMatch, playRound, endRound, planSwap } from './match';
-import { startCompetition, generateOpponentRoster, generateRivalMarketGoats } from './engine';
+import { startCompetition, generateOpponentRoster } from './engine';
 import { createNewGame, startNextSeason, appointCaptain } from './career';
-import { getUniqueId, resolveGoatName, checkGlobalAchievements, recalculateValue, applyTeamRename, isTeamNameTaken } from './utils';
+import { checkGlobalAchievements, recalculateValue, applyTeamRename, isTeamNameTaken } from './utils';
 import { LEAGUE_QUALITY, quickSalePrice } from './rules';
-import { continueGame, playDay, getFixtures, isMatchPending, daysBetween } from './planner';
+import { acceptOffer, askForMore, book, declineOffer, findListing, placeBid, quickSell, sendScout, setForSale } from './transfers';
+import { continueGame, playDay, nextStop, isMatchPending } from './planner';
+import { daysBetween } from './transfers';
 import { worldCupTeams } from './constants';
 import { kitRgb, money, plural, shortDate, weekday } from './format';
 import { writeSave, readSave, SAVE_KEY, AUTOSAVE_KEY } from './save';
@@ -14,7 +16,8 @@ import { useIsWide } from './useIsWide';
 import { KitContext } from './art/render';
 import { Badge, Icon } from './components/Art';
 import { Notification } from './components/Shared';
-import { RivalOfferModal, FormationModal, SeasonSummaryModal, SponsorshipModal, CaptainModal, DiceModal, WorldCupModal } from './components/Modals';
+import { BidModal, RivalOfferModal } from './components/Haggle';
+import { FormationModal, SeasonSummaryModal, SponsorshipModal, CaptainModal, DiceModal, WorldCupModal } from './components/Modals';
 import { StartScreen } from './screens/Start';
 import { Home } from './screens/Home';
 import { HerdScreen, GoatPage, GoatActions } from './screens/Herd';
@@ -33,8 +36,8 @@ const NavButtons = ({ current, onOpen, wide }) => NAV.map(({ id, name }) => (
 
 // Continue plays days until something needs the player. While a match is waiting it opens the match.
 const ContinueButton = ({ state, onContinue, wide }) => {
-    const pending = isMatchPending(state); const next = getFixtures(state)[0]; const days = next ? daysBetween(state.date, next.date) : 0;
-    const detail = pending ? `vs ${state.competition.details.opponentName}` : !next ? '' : days === 1 ? 'to tomorrow' : wide ? `to ${weekday(next.date)}` : `to ${weekday(next.date)}, ${plural(days, 'day')}`;
+    const pending = isMatchPending(state); const next = nextStop(state); const days = next ? daysBetween(state.date, next.date) : 0;
+    const detail = pending ? `vs ${state.competition.details.opponentName}` : !next ? '' : next.label ? next.label : days === 1 ? 'to tomorrow' : wide ? `to ${weekday(next.date)}` : `to ${weekday(next.date)}, ${plural(days, 'day')}`;
     return (
         <button type="button" onClick={onContinue} data-continue={pending ? 'match' : 'days'} className={`bg-ink hover:bg-white text-deep rounded-md flex items-center justify-between gap-3 min-h-[54px] px-[18px] ${wide ? 'min-h-[48px]' : 'w-full'}`}>
             <span className={`font-extrabold whitespace-nowrap ${wide ? '' : 'text-[19px]'}`} style={{ fontStretch: '116%' }}>{pending ? 'Play match' : 'Continue'}</span><span className="text-sm font-medium truncate">{detail}</span>
@@ -49,15 +52,10 @@ export default function App() {
     const [clubTab, setClubTab] = useState('buildings');
     const [viewing, setViewing] = useState(null); // the goat whose page is open
     const [stopNote, setStopNote] = useState(null); // why Continue stopped
-    const [poached, setPoached] = useState([]); // rival goats bought today
+    const [bidding, setBidding] = useState(null); // id of the goat being haggled over
     const [showDice, setShowDice] = useState(false);
     const [notification, setNotification] = useState({ message: null, type: null });
     const wide = useIsWide();
-
-    // Rival clubs offer the same goats all day
-    const day = gameState?.date.getTime(); const leagueLevel = gameState?.farm.leagueLevel;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new day brings new goats
-    const rivalGoats = useMemo(() => (leagueLevel ? generateRivalMarketGoats(leagueLevel) : []), [day, leagueLevel]);
 
     useEffect(() => {
         const link = document.querySelector("link[rel~='icon']") || document.createElement('link'); link.type = 'image/svg+xml'; link.rel = 'icon'; link.href = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🐐</text></svg>'; document.head.appendChild(link);
@@ -96,14 +94,14 @@ export default function App() {
     };
     const openGoat = (goat) => { listScroll.current = window.scrollY; setViewing(goat); requestAnimationFrame(() => window.scrollTo(0, 0)); };
     const closeGoat = () => { setViewing(null); requestAnimationFrame(() => window.scrollTo(0, listScroll.current)); };
-    const resetView = () => { setViewing(null); setScreen('home'); setStopNote(null); setPoached([]); window.scrollTo(0, 0); };
+    const resetView = () => { setViewing(null); setScreen('home'); setStopNote(null); setBidding(null); window.scrollTo(0, 0); };
 
     const handleContinue = () => {
         if (isMatchPending(gameState)) { setGameState(p => ({ ...p, competition: { ...p.competition, isActive: true } })); return; }
         const { state, reason } = continueGame(gameState);
         resetView(); setStopNote(reason?.text || null); setGameState(state);
     };
-    const handleNextDay = () => { setPoached([]); setStopNote(null); setGameState(playDay(gameState)); };
+    const handleNextDay = () => { setStopNote(null); setGameState(playDay(gameState)); };
 
     const handleStartGame = (profile) => {
         resetView();
@@ -136,7 +134,7 @@ export default function App() {
 
             if (d1 === d2) {
                 if (d1 === 6) {
-                    newMoney = 0; isDisaster = true; newsMsg = `🎲 DISASTER! Rolled Double 6. All funds lost!`;
+                    newMoney = Math.min(0, newMoney); isDisaster = true; newsMsg = `🎲 DISASTER! Rolled Double 6. All funds lost!`;
                 } else {
                     const buffAmount = d1 === 5 ? 2 : 1; const gIndex = newGoats.findIndex(g => g.id === goatId);
                     if (gIndex > -1) {
@@ -187,25 +185,23 @@ export default function App() {
         });
     };
 
-    const handleSell = (goat) => {
-        setGameState(p => checkGlobalAchievements({ ...p, money: p.money + quickSalePrice(goat), goats: p.goats.filter(x => x.id !== goat.id) }));
-        closeGoat(); showNotification(`${goat.name} sold for ${money(quickSalePrice(goat))}`);
+    const update = (change) => setGameState(p => checkGlobalAchievements(change(p)));
+    const handleSell = (goat) => { update(p => quickSell(p, goat.id)); closeGoat(); showNotification(`${goat.name} sold for ${money(quickSalePrice(goat))}`); };
+    const handleBid = (id, amount) => {
+        const goat = findListing(gameState, id); const { state, result, price } = placeBid(gameState, id, amount);
+        setGameState(checkGlobalAchievements(state));
+        if (result !== 'signed') return;
+        setBidding(null); if (viewing) closeGoat();
+        showNotification(price ? `Deal! ${goat.name} joins for ${money(price)}` : `${goat.name} joins the herd`);
     };
-    const handleBuy = (goat) => {
-        if (gameState.money < goat.value) return;
-        setPoached(ids => [...ids, goat.id]);
-        setGameState(p => {
-            const cost = goat.value || 0;
-            const newGoat = { ...goat, value: recalculateValue(goat), name: resolveGoatName(goat.name, p.goats), id: getUniqueId() };
-            const fanBoost = cost > 10000 ? Math.floor(Math.random() * 101) + 50 : 0;
-            const record = { ...p.record, managerAwards: { ...(p.record?.managerAwards || {}) } }; const news = [...(p.news || [])];
-            if (!record.managerAwards['You Have Bought Yourself A Goat']) { record.managerAwards['You Have Bought Yourself A Goat'] = 1; news.unshift({ message: `🏆 'You Have Bought Yourself A Goat' Award unlocked! Welcome to the market.`, type: 'good' }); }
-            return checkGlobalAchievements({ ...p, money: Math.max(0, p.money - cost), goats: [...p.goats, newGoat], following: { ...p.following, fans: (p.following?.fans || 0) + fanBoost }, marketGoats: (p.marketGoats || []).filter(m => m.id !== goat.id), record, news });
-        });
-        if (viewing) closeGoat();
-        showNotification(`${goat.name} joins the herd`);
+    // Strays are free, so there is nothing to haggle over
+    const openBid = (goat) => (goat.listing.kind === 'stray' ? handleBid(goat.id, 0) : setBidding(goat.id));
+    const handleAskMore = (amount) => {
+        const { state, result, price } = askForMore(gameState, amount); const { name } = gameState.rivalOffer.goat;
+        setGameState(checkGlobalAchievements(state));
+        if (result === 'sold') showNotification(`Deal! ${name} sold for ${money(price)}`);
     };
-    const handleUpgrade = (id, cost) => setGameState(p => checkGlobalAchievements({ ...p, money: Math.max(0, p.money - cost), farm: { ...p.farm, buildings: { ...p.farm.buildings, [id]: (p.farm.buildings[id] || 1) + 1 } } }));
+    const handleUpgrade = (id, cost) => setGameState(p => checkGlobalAchievements({ ...p, money: p.money - cost, finance: book(p.finance, 'buildings', cost), farm: { ...p.farm, buildings: { ...p.farm.buildings, [id]: (p.farm.buildings[id] || 1) + 1 } } }));
     const handleTraining = (id, changes) => setGameState(p => ({ ...p, goats: p.goats.map(g => (id === null || g.id === id ? { ...g, ...changes } : g)) }));
     const handleExhibition = (c) => setGameState(p => {
         const quality = LEAGUE_QUALITY[p.farm.leagueLevel]; const { requiredGoats = 3, keyAttributes = ['AGI', 'STA', 'FOR'] } = c.details || {};
@@ -215,20 +211,15 @@ export default function App() {
         if (isTeamNameTaken(gameState, name)) { showNotification(`${name} is already the name of another team`, 'error'); return; }
         setGameState(p => applyTeamRename(p, name));
     };
-    const acceptOffer = () => setGameState(p => {
-        const { type, goat, price, tradeGoat } = p.rivalOffer; const goats = p.goats.filter(x => x.id !== goat.id);
-        if (type === 'trade') return checkGlobalAchievements({ ...p, goats: [...goats, { ...tradeGoat, name: resolveGoatName(tradeGoat.name, p.goats), id: getUniqueId() }], rivalOffer: null });
-        return checkGlobalAchievements({ ...p, money: p.money + price, goats, rivalOffer: null });
-    });
-    const declineOffer = () => setGameState(p => ({ ...p, goats: p.goats.map(g => (g.id === p.rivalOffer.goat.id ? { ...g, morale: Math.max(0, g.morale - 15) } : g)), rivalOffer: null }));
 
     const toast = <Notification message={notification.message} type={notification.type} onDismiss={() => setNotification({ message: null })} />;
     if (!gameState) return <><StartScreen onStartGame={handleStartGame} onLoadGame={handleLoadGame} />{toast}</>;
 
     // Show the goat as it is now, wherever it is
     const owned = viewing && gameState.goats.find(g => g.id === viewing.id);
-    const goat = owned || viewing;
-    const actions = goat && <GoatActions key={goat.id} goat={goat} owned={!!owned} funds={gameState.money} onTrain={() => open('training')} onSell={handleSell} onBuy={handleBuy} />;
+    const goat = owned || (viewing && findListing(gameState, viewing.id)) || viewing;
+    const target = bidding && findListing(gameState, bidding);
+    const actions = goat && <GoatActions key={goat.id} goat={goat} owned={!!owned} state={gameState} onTrain={() => open('training')} onSell={handleSell} onForSale={(g, on) => update(p => setForSale(p, g.id, on))} onBid={openBid} />;
 
     const { competition } = gameState;
     const setupDone = !gameState.needsWorldCupSetup && !gameState.needsFormationSelection && !gameState.needsCaptainSelection;
@@ -246,13 +237,14 @@ export default function App() {
         : gameState.needsWorldCupSetup ? <WorldCupModal goats={gameState.goats} playerCountry={gameState.worldCup?.playerCountry} onConfirm={handleWorldCupConfirm} />
         : !competition && gameState.needsFormationSelection ? <FormationModal current={gameState.farm.formation} onConfirm={(formation) => setGameState(p => ({ ...p, farm: { ...p.farm, formation }, needsFormationSelection: false }))} />
         : !competition && gameState.needsCaptainSelection && gameState.goats.length > 0 ? <CaptainModal goats={gameState.goats} captainId={gameState.farm.captainId} onConfirm={(id) => setGameState(p => appointCaptain(p, id))} />
-        : gameState.rivalOffer ? <RivalOfferModal offer={gameState.rivalOffer} onAccept={acceptOffer} onDecline={declineOffer} />
+        : gameState.rivalOffer ? <RivalOfferModal key={`${gameState.rivalOffer.goat.id}-${gameState.rivalOffer.patience}`} offer={gameState.rivalOffer} state={gameState} onAccept={() => update(acceptOffer)} onDecline={() => update(declineOffer)} onAskMore={handleAskMore} />
         : !competition && setupDone && gameState.seasonSummaryData ? <SeasonSummaryModal data={gameState.seasonSummaryData} onContinue={() => { resetView(); setGameState(p => checkGlobalAchievements(startNextSeason(p))); }} />
         : gameState.sponsorshipOffer ? <SponsorshipModal offer={gameState.sponsorshipOffer} onDecline={() => setGameState(p => ({ ...p, sponsorshipOffer: null }))}
-            onAccept={() => setGameState(p => checkGlobalAchievements({ ...p, money: p.money + p.sponsorshipOffer.amount, activeSponsor: p.sponsorshipOffer.sponsorName, sponsorshipOffer: null, news: [{ message: `Signed sponsorship with ${p.sponsorshipOffer.sponsorName}!`, type: 'good' }, ...p.news] }))} />
+            onAccept={() => setGameState(p => checkGlobalAchievements({ ...p, money: p.money + p.sponsorshipOffer.amount, finance: book(p.finance, 'sponsors', p.sponsorshipOffer.amount), activeSponsor: p.sponsorshipOffer.sponsorName, sponsorshipOffer: null, news: [{ message: `Signed sponsorship with ${p.sponsorshipOffer.sponsorName}!`, type: 'good' }, ...p.news] }))} />
+        : target ? <BidModal key={`${target.id}-${target.listing.patience}`} goat={target} state={gameState} onBid={(amount) => handleBid(target.id, amount)} onClose={() => setBidding(null)} />
         : showDice ? <DiceModal goats={gameState.goats} funds={gameState.money} onClose={() => setShowDice(false)} onComplete={handleDiceComplete} /> : null;
 
-    const page = screen === 'herd' ? <HerdScreen state={gameState} tab={herdTab} setTab={setHerdTab} rivalGoats={rivalGoats.filter(g => !poached.includes(g.id))} onSelectGoat={openGoat} onBuy={handleBuy} onNextDay={handleNextDay} canPlayDay={!isMatchPending(gameState)} />
+    const page = screen === 'herd' ? <HerdScreen state={gameState} tab={herdTab} setTab={setHerdTab} onSelectGoat={openGoat} onBid={openBid} onSendScout={(id) => update(p => sendScout(p, id))} onNextDay={handleNextDay} canPlayDay={!isMatchPending(gameState)} />
         : screen === 'training' ? <TrainingScreen state={gameState} onSelectGoat={openGoat} onUpdate={handleTraining} onUpdateAll={(changes) => handleTraining(null, changes)} onUseTool={handleUseTool} />
         : screen === 'matches' ? <MatchesScreen state={gameState} onEnterExhibition={handleExhibition} />
         : screen === 'club' ? <ClubScreen state={gameState} tab={clubTab} setTab={setClubTab} onUpgrade={handleUpgrade} onSave={handleSaveGame} onLoad={() => handleLoadGame(SAVE_KEY)} onNew={handleNewGame} onRenameTeam={handleRenameTeam} onRenameManager={(name) => setGameState(p => ({ ...p, herder: { ...p.herder, name } }))} onOpenDice={() => setShowDice(true)} />

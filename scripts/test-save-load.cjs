@@ -72,12 +72,14 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
 
   // Save from an older version: missing sections, Wednesday Champions Bleat date
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_SAVE'));
-    delete s.worldCup; delete s.nationalCup; delete s.assistantHerders; delete s.farm.inventory; delete s.league.hasRolledDiceThisSeason;
+    delete s.worldCup; delete s.nationalCup; delete s.assistantHerders; delete s.farm.inventory; delete s.league.hasRolledDiceThisSeason; delete s.finance; delete s.scouting; s.marketGoats.forEach(g => delete g.listing);
     s.championsBleat.nextMatchDate = '2027-03-10T12:00:00.000Z'; localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
   await gameButton(p, 'load');
   await screens(); await go(p, 'club', 'manager');
   await advance(1);
   check('Old-format save loads and plays', await today() === '2027-03-06');
+  const older = await read(p); const purse = older.money;
+  check('A save from before wages gets a market now and wages next season', older.marketGoats.length > 8 && older.marketGoats.every(g => g.listing.ask >= 0) && older.finance.startSeason === older.league.seasonNumber + 1 && older.news.some(n => n.message.includes('Transfers have changed')) && purse > 0);
   // A match that was waiting in an older save, from before opponents had line-ups
   await p.waitForTimeout(700);
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); delete s.competition.details.opponentRoster; s.matchHistory.forEach(m => delete m.report); s.goats.forEach(g => delete g.form); localStorage.setItem('GHM_AUTOSAVE', JSON.stringify(s)); });
@@ -86,7 +88,7 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
 
   // Career from before the economy rework: keeps squad, money and trophies, moves to the new rules
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE'));
-    delete s.rulesVersion; delete s.difficulty; s.difficultyMultiplier = 1.8; s.money = 123456; s.trophyCabinet = [{ season: 1, name: 'Tin Pail', icon: '🏆' }];
+    delete s.rulesVersion; delete s.difficulty; delete s.finance; delete s.scouting; s.difficultyMultiplier = 1.8; s.money = 123456; s.trophyCabinet = [{ season: 1, name: 'Tin Pail', icon: '🏆' }];
     s.goats.forEach(g => { ['trainingIntensity', 'scoutKnowledge', 'potentialBias', 'weekGains', 'lastWeekGains', 'recovering', 'youth'].forEach(k => delete g[k]); });
     Object.assign(s.goats[s.goats.length - 1], { quality: 'wonderkid', value: 137280, age: 1 });
     Object.values(s.leagueTables).flat().forEach(t => { t.quality = 100; }); s.competition = null;
