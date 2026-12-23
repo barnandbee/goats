@@ -93,7 +93,7 @@ const pageExplore = async (kind) => {
         const b = box && enabled('main button').find(x => box.parentElement.contains(x));
         if (b) b.click(); else result = 'tool-none';
     }
-    if (kind === 'sell') { await go('My Herd'); const sells = enabled('main button').filter(b => b.textContent.trim() === 'Sell'); if (sells.length > 8) sells[sells.length - 1].click(); else result = 'sell-none'; }
+    if (kind === 'sell') { await go('My Herd'); const sells = enabled('main button').filter(b => b.textContent.trim().startsWith('Sell $')); if (sells.length > 8) sells[sells.length - 1].click(); else result = 'sell-none'; }
     await go('Competitions');
     return result;
 };

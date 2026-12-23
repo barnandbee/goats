@@ -47,6 +47,36 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   check('Dice double 1 gives the goat +1 to all attributes', Object.keys(before).every(k => after[k] === before[k] + 1));
   check('Dice result is reported in the news', s.news[0].message.includes('SUCCESS') && s.news[0].message.includes(goatName), s.news[0].message);
 
+  // New rules: difficulty is fixed at career start, training plans stick, quick sales pay 60%, potential is only an estimate
+  const page = await b.newPage(); page.on('pageerror', e => errs.push(e.message));
+  const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('GHM_AUTOSAVE')));
+  await page.goto(URL); await page.fill('input[placeholder="Enter name..."]', 'Rules'); await page.locator('form h3').first().click();
+  await page.click('[data-difficulty] button:has-text("Long Haul")');
+  await page.locator('form .md\\:grid-cols-5 > div').nth(4).click(); await page.click('button[type=submit]');
+  for (let i = 0; i < 3; i++) await page.locator('button:has-text("Vanguard")').first().click();
+  await page.click('button:has-text("Lock In Formation")');
+  await page.locator('.fixed .cursor-pointer').first().click(); await page.click('button:has-text("Confirm Captain")');
+  await page.waitForTimeout(700);
+  let r = await read();
+  check('Chosen difficulty is saved', r.difficulty === 'long');
+  const kids = r.goats.filter(g => g.youth);
+  check('Career starts with 2-3 cheap youngsters', kids.length >= 2 && kids.length <= 3 && kids.every(k => k.value < 30000), kids.map(k => `$${k.value}`).join(', '));
+  await page.click('aside button:has-text("Pastures")');
+  await page.selectOption('main tbody tr:first-child select >> nth=0', 'sprintPaddock');
+  await page.selectOption('main tbody tr:first-child select >> nth=1', 'intense');
+  await page.waitForTimeout(700); r = await read();
+  check('Training focus and intensity are kept', r.goats[0].trainingFocus === 'sprintPaddock' && r.goats[0].trainingIntensity === 'intense');
+  await page.click('aside button:has-text("My Herd")');
+  const soldName = (await page.locator('main tbody tr:first-child td:first-child button').textContent()).trim();
+  const sold = r.goats.find(g => soldName.startsWith(g.name));
+  await page.click('main tbody tr:first-child button:has-text("Sell $")');
+  await page.waitForTimeout(700);
+  const paid = (await read()).money - r.money;
+  check('Selling straight away pays 60% of value', paid === Math.round(sold.value * 0.6), `$${sold.value} goat sold for $${paid}`);
+  await page.locator('main tbody button:has-text("Lil\'")').first().click();
+  check('Goat profile shows a potential estimate', await page.locator('.fixed:has-text("Potential (estimate)")').count() > 0);
+  await page.close();
+
   // Team rename (unlocks after 100 matches): refuses an existing team's name, accepts a new one
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); s.record.totalMatches = 100; localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
   p.on('dialog', d => d.accept());

@@ -1,7 +1,8 @@
 import React from 'react';
 import { ChevronUp, ChevronDown, ChevronsUpDown, XCircle } from 'lucide-react';
+import { getAbility, getPotentialRange, describePotential } from '../rules';
 
-export const StatBar = ({ value }) => {
+export const StatBar = ({ value, label = value }) => {
     const isLegendary = value > 50;
     // Cap the visual fill at 100% so the bar doesn't break out of its container
     const pct = Math.min(100, (value / 50) * 100);
@@ -16,7 +17,22 @@ export const StatBar = ({ value }) => {
             <div className="w-16 bg-gray-700 h-2 rounded overflow-hidden shadow-inner">
                 <div className={`${color} h-full ${isLegendary ? 'shadow-[0_0_8px_rgba(168,85,247,0.8)]' : ''}`} style={{ width: `${pct}%` }}></div>
             </div>
-            <span className={`text-xs font-bold ${isLegendary ? 'text-purple-400 drop-shadow-[0_0_2px_rgba(168,85,247,0.8)]' : 'text-gray-300'}`}>{value}</span>
+            <span className={`text-xs font-bold ${isLegendary ? 'text-purple-400 drop-shadow-[0_0_2px_rgba(168,85,247,0.8)]' : 'text-gray-300'}`}>{label}</span>
+        </div>
+    );
+};
+
+// How good a goat could become, as far as you know: solid bar = ability now, shaded = the possible range.
+export const PotentialRange = ({ goat }) => {
+    const { low, high } = getPotentialRange(goat);
+    const pct = (n) => `${Math.min(100, (n / 50) * 100)}%`;
+    return (
+        <div className="min-w-[8rem]" title={`Potential ${Math.round(low)}-${Math.round(high)} out of 50`}>
+            <div className="relative h-2 bg-gray-700 rounded overflow-hidden">
+                <div className="absolute inset-y-0 bg-purple-400/60" style={{ left: pct(low), width: `max(3px, calc(${pct(high)} - ${pct(low)}))` }} />
+                <div className="absolute inset-y-0 left-0 bg-green-500" style={{ width: pct(getAbility(goat)) }} />
+            </div>
+            <span className="text-[11px] text-gray-300 whitespace-nowrap inline-block first-letter:uppercase">{describePotential(goat)}</span>
         </div>
     );
 };

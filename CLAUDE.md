@@ -4,7 +4,9 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 
 ## Layout
 
-- `src/App.jsx`: top-level component. Holds `gameState`, builds the initial state in `handleStartGame`, and wires the save/load/new buttons, modals and screens.
+- `src/App.jsx`: top-level component. Holds `gameState` and wires the save/load/new buttons, modals and screens.
+- `src/rules.js`: every balance number: difficulty, league strength, goat values, potential, training growth, match performance, prizes. Change balance here, then run the simulator below.
+- `src/career.js`: `createNewGame`, `appointCaptain`, `startNextSeason`.
 - `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (match resolution), `processEndOfSeason`, `generateMarketGoats`. Functions take the previous state and return a new one.
 - `src/utils.js`: goat creation, ids (`getUniqueId`), value calculation, achievements (`checkGlobalAchievements`).
 - `src/constants.jsx`: names, teams, starting herds, manager styles, tactical roles.
@@ -23,7 +25,14 @@ The whole `gameState` is stored as JSON. Dates become strings in JSON, so `deser
 
 Players' existing saves live in their browsers, so changes must stay compatible with saves made by earlier versions.
 
+`rulesVersion` marks which balance rules a save uses. `upgradeRules` in `src/save.js` converts careers from before the economy rework (no `rulesVersion`) to the current rules, keeping squad, money and trophies.
+
+The game as it was before the economy and UI overhaul is kept on the `version-spare` branch. Don't change that branch.
+
 ## Game rules the code relies on
+
+- A goat's true potential must never be shown. Screens use `getPotentialRange` / `describePotential`, which narrow as `scoutKnowledge` rises, and values are based on that visible range.
+- `trainingFocus` and `trainingIntensity` are the player's plan and are never overwritten by the engine; an exhausted goat gets `recovering: true` instead.
 
 - Team names must be unique across all leagues, including the player's club. League fixtures are matched by name, so a duplicate can stop a season from finishing. `ensureUniqueTeamNames` in `src/utils.js` repairs old saves on load; the rename screen refuses taken names.
 - Only one match is played per day (league on Saturdays, cup on Wednesdays, Champions Bleat on Tuesdays, World Cup every 4-5 days). A cup match whose date was taken by another match is played on the next free day (`isDue` in `advanceDay`).
@@ -58,9 +67,19 @@ node scripts/playtest-bot.cjs 8 4            # 4 games of 8 seasons in parallel
 STRESS=1 node scripts/playtest-bot.cjs 6 4   # World Cup + Champions Bleat + cup + league in one season
 ```
 
-`scripts/test-features.cjs` checks the Dice of Destiny, unique team names in new games, club renaming, and the Top O' The World award.
+`scripts/test-features.cjs` checks the Dice of Destiny, difficulty, training plans, quick sales, unique team names in new games, club renaming, and the Top O' The World award.
 
 All three test scripts run against the preview server above. Run them after any change to the engine or save code.
+
+## Balance
+
+`scripts/simulate-careers.mjs` plays careers against the rules without a browser and reports how fast clubs climb, for three ways of running a club on each difficulty.
+
+```
+node scripts/simulate-careers.mjs 40 15 5 steady   # careers, seasons, starting league, difficulty
+```
+
+Targets, starting in League 5: Brisk up to about 2 seasons per league, Steady 2-3 (up to 4 near the top), Long Haul 4-5. `develop` (training youngsters) must climb faster than `flip` (selling them) on Steady and Long Haul.
 
 ## Deployment
 

@@ -1,4 +1,5 @@
 import { firstNames, lastNames, allTraits, rivalHerdNames } from './constants';
+import { MATCH_STATS, PRODUCTION_STATS, FULL_KNOWLEDGE, goatValue, tierName, getAbility } from './rules';
 
 export const generateStat = (min = 1, max = 20) => Math.floor(Math.random() * (max - min + 1)) + min;
 export const generateName = () => `${firstNames[Math.floor(Math.random() * firstNames.length)]} ${lastNames[Math.floor(Math.random() * lastNames.length)]}`;
@@ -29,127 +30,74 @@ export const calcAWMP = (team) => {
     return (team.PF / team.PA) * 100; 
 };
 
-export const recalculateValue = (goat) => {
-    let base = 500;
-    
-    if (goat.quality === 'world class') base += 750000;
-    else if (goat.quality === 'elite') base += 350000;
-    else if (goat.quality === 'excellent') base += 150000;
-    else if (goat.quality === 'very good') base += 60000;
-    else if (goat.quality === 'good') base += 25000;
-    else if (goat.quality === 'decent') base += 10000;
-    else if (goat.quality === 'average') base += 4000;
-    else if (goat.quality === 'okay') base += 1500;
-    else if (goat.quality === 'poor') base += 500;
-    else if (goat.quality === 'wonderkid') base += 50000; // High premium for raw potential
-    else base += 0; 
+// Refreshes a goat's price. Its quality label follows its current ability.
+export const recalculateValue = (goat) => goatValue(goat);
 
-    const attrTotal = Object.values(goat.attributes).reduce((a, b) => a + b, 0);
-    const attrValue = attrTotal * 200; 
+const normal = () => { let u = 0; while (u === 0) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
+const statAround = (mean, spread) => Math.max(1, Math.min(50, Math.round(mean + (Math.random() * 2 - 1) * spread)));
+const ALL_STATS = [...MATCH_STATS, ...PRODUCTION_STATS];
 
-    const potTotal = Object.values(goat.potential).reduce((a, b) => a + b, 0);
-    const potValue = (potTotal - attrTotal) * 100;
-
-    let ageMod = 1.0;
-    if (goat.age > 8) ageMod = 0.5;
-    else if (goat.age > 5) ageMod = 0.8;
-    else if (goat.age < 3) ageMod = 1.2;
-
-    const condMod = (goat.condition / 100) * 0.5 + 0.5; 
-    const moraleMod = (goat.morale / 100) * 0.5 + 0.5;
-
-    let finalValue = Math.round((base + attrValue + potValue) * ageMod * condMod * moraleMod);
-    return Math.max(100, finalValue); 
+const pickTraits = (positiveChance) => {
+    const traits = [];
+    const count = Math.random() > 0.3 ? 1 : 2;
+    for (let i = 0; i < count; i++) {
+        const pool = Math.random() < positiveChance ? allTraits.positive : allTraits.negative;
+        traits.push(pool[Math.floor(Math.random() * pool.length)]);
+    }
+    return [...new Map(traits.map(t => [t.name, t])).values()];
 };
 
-export const createGoat = (quality, managerStyleId = null) => {
-    let minStat, maxStat;
-    switch (quality) { 
-        case 'world class': minStat = 45; maxStat = 50; break; 
-        case 'elite': minStat = 40; maxStat = 45; break; 
-        case 'excellent': minStat = 35; maxStat = 40; break; 
-        case 'very good': minStat = 30; maxStat = 35; break; 
-        case 'good': minStat = 25; maxStat = 30; break; 
-        case 'decent': minStat = 20; maxStat = 25; break; 
-        case 'average': minStat = 15; maxStat = 20; break; 
-        case 'okay': minStat = 10; maxStat = 15; break; 
-        case 'poor': minStat = 5; maxStat = 10; break; 
-        case 'very poor': default: minStat = 1; maxStat = 5; break; 
-    }
-    
-    const attributes = { 
-        AGI: generateStat(minStat, maxStat), STA: generateStat(minStat, maxStat), STR: generateStat(minStat, maxStat), 
-        SPD: generateStat(minStat, maxStat), FOR: generateStat(minStat, maxStat), SEL: generateStat(minStat, maxStat), 
-        DIG: generateStat(minStat, maxStat), BRV: generateStat(minStat, maxStat), DIS: generateStat(minStat, maxStat), 
-        INT: generateStat(minStat, maxStat), MYL: generateStat(minStat, maxStat), MQL: generateStat(minStat, maxStat), 
-        WQL: generateStat(minStat, maxStat) 
-    };
-    
-    const potential = {}; 
-    Object.keys(attributes).forEach(key => { potential[key] = Math.min(50, attributes[key] + generateStat(2, 8)); });
-    
-    let positiveChance = (['world class', 'elite', 'excellent'].includes(quality) ? 0.8 : ['very good', 'good', 'decent'].includes(quality) ? 0.6 : 0.4);
-    if (managerStyleId === 'A') positiveChance += 0.20; 
+const TIER_MEAN = { 'world class': 47.5, 'elite': 42.5, 'excellent': 37.5, 'very good': 32.5, 'good': 27.5, 'decent': 22.5, 'average': 17.5, 'okay': 12.5, 'poor': 7.5, 'very poor': 3 };
 
-    const traits = []; 
-    const traitCount = Math.random() > 0.3 ? 1 : 2;
-    for (let i = 0; i < traitCount; i++) {
-        const isPositive = Math.random() < positiveChance;
-        if (isPositive) traits.push(allTraits.positive[Math.floor(Math.random() * allTraits.positive.length)]); 
-        else traits.push(allTraits.negative[Math.floor(Math.random() * allTraits.negative.length)]);
-    }
-
-    let minMorale = 60; let maxMorale = 90;
-    if (managerStyleId === 'B') { minMorale = 75; maxMorale = 100; }
-    
-    let goat = { 
-        id: getUniqueId(), name: generateName(), age: generateStat(1, 5), peakAge: generateStat(6, 9), 
-        condition: generateStat(85, 100), morale: generateStat(minMorale, maxMorale), attributes, potential, 
-        trainingFocus: 'resting', trainingBonus: 0, traits: [...new Map(traits.map(item => [item['name'], item])).values()], quality 
+// An established goat whose stats average about `mean`
+export const createGoatAt = (mean, managerStyleId = null) => {
+    const attributes = Object.fromEntries(ALL_STATS.map(k => [k, statAround(mean, 3)]));
+    const potential = Object.fromEntries(ALL_STATS.map(k => [k, Math.min(50, attributes[k] + generateStat(2, 8))]));
+    const positiveChance = (mean >= 35 ? 0.8 : mean >= 20 ? 0.6 : 0.4) + (managerStyleId === 'A' ? 0.2 : 0);
+    const [minMorale, maxMorale] = managerStyleId === 'B' ? [75, 100] : [60, 90];
+    const goat = {
+        id: getUniqueId(), name: generateName(), age: generateStat(1, 5), peakAge: generateStat(6, 9),
+        condition: generateStat(85, 100), morale: generateStat(minMorale, maxMorale), attributes, potential,
+        trainingFocus: 'balanced', trainingIntensity: 'normal', trainingBonus: 0, traits: pickTraits(positiveChance),
+        scoutKnowledge: generateStat(7, 10), potentialBias: Math.random() * 1.6 - 0.8
     };
-    
-    goat.value = recalculateValue(goat); 
+    goat.quality = tierName(getAbility(goat));
+    goat.value = recalculateValue(goat);
     return goat;
 };
+export const createGoat = (quality, managerStyleId = null) => createGoatAt(TIER_MEAN[quality] ?? 17.5, managerStyleId);
 
-// --- NEW WONDER KID GENERATOR ---
-export const createWonderKid = (academyLevel = 1) => {
-    const roll = Math.random();
-    let minPot, maxPot;
-    const bonus = academyLevel - 1; // Level 1 gives +0, Level 10 gives +9!
-    
-    // Weighted Potential
-    if (roll > 0.95) { minPot = 45; maxPot = 50; }
-    else if (roll > 0.80) { minPot = 38 + Math.floor(bonus/2); maxPot = 44 + Math.floor(bonus/2); }
-    else if (roll > 0.50) { minPot = 30 + Math.floor(bonus/2); maxPot = 37 + Math.floor(bonus/2); }
-    else { minPot = 20 + bonus; maxPot = 29 + bonus; }
+// Average potential a youngster can reach: usually Decent or Good, rarely Elite, very rarely World Class.
+export const rollYouthPotential = (academyLevel = 1) => Math.max(12, Math.min(48.5, 24 + 0.9 * (academyLevel - 1) + normal() * 8));
 
-    const attributes = {
-        AGI: generateStat(5 + bonus, 12 + bonus), STA: generateStat(5 + bonus, 12 + bonus), STR: generateStat(5 + bonus, 12 + bonus),
-        SPD: generateStat(5 + bonus, 12 + bonus), FOR: generateStat(5 + bonus, 12 + bonus), SEL: generateStat(5 + bonus, 12 + bonus),
-        DIG: generateStat(5 + bonus, 12 + bonus), BRV: generateStat(5 + bonus, 12 + bonus), DIS: generateStat(5 + bonus, 12 + bonus),
-        INT: generateStat(5 + bonus, 12 + bonus), MYL: generateStat(5 + bonus, 12 + bonus), MQL: generateStat(5 + bonus, 12 + bonus),
-        WQL: generateStat(5 + bonus, 12 + bonus)
+// A one-year-old from the academy: worth little today, with potential you can only estimate.
+export const createYouth = (academyLevel = 1) => {
+    const target = rollYouthPotential(academyLevel);
+    const start = Math.min(target - 5, 6 + 0.7 * (academyLevel - 1) + Math.random() * 3);
+    const attributes = Object.fromEntries(ALL_STATS.map(k => [k, statAround(start, 3)]));
+    const potential = Object.fromEntries(ALL_STATS.map(k => [k, Math.max(attributes[k] + 2, statAround(target, 4))]));
+    const goat = {
+        id: getUniqueId(), name: `Lil' ${firstNames[Math.floor(Math.random() * firstNames.length)]}`,
+        age: 1, peakAge: generateStat(6, 9), condition: 100, morale: 90, attributes, potential,
+        trainingFocus: 'balanced', trainingIntensity: 'normal', trainingBonus: 0, traits: pickTraits(target >= 35 ? 0.75 : 0.5),
+        scoutKnowledge: 1, potentialBias: Math.random() * 1.6 - 0.8, youth: true
     };
+    goat.quality = tierName(getAbility(goat));
+    goat.value = recalculateValue(goat);
+    return goat;
+};
+export const createYouthIntake = (academyLevel = 1) => Array.from({ length: generateStat(2, 3) }, () => createYouth(academyLevel));
 
-    const potential = {};
-    Object.keys(attributes).forEach(key => {
-        potential[key] = Math.min(50, Math.max(attributes[key] + 5, generateStat(minPot, maxPot)));
-    });
-
-    const traits = [];
-    const isPositive = Math.random() < (minPot >= 35 ? 0.8 : 0.5);
-    if (isPositive) traits.push(allTraits.positive[Math.floor(Math.random() * allTraits.positive.length)]);
-    else traits.push(allTraits.negative[Math.floor(Math.random() * allTraits.negative.length)]);
-
-    let goat = {
-        id: getUniqueId(),
-        name: `Lil' ${firstNames[Math.floor(Math.random() * firstNames.length)]}`,
-        age: 1, peakAge: generateStat(6, 9), condition: 100, morale: 100,
-        attributes, potential, trainingFocus: 'resting', trainingBonus: 0,
-        traits: [...new Map(traits.map(item => [item['name'], item])).values()],
-        quality: 'wonderkid'
+// Moves a goat from the old rules (instant value from potential, no training intensity) to the current ones.
+export const upgradeGoat = (g) => {
+    const wasWonderKid = g.quality === 'wonderkid';
+    const goat = {
+        ...g, trainingIntensity: g.trainingIntensity || 'normal',
+        scoutKnowledge: g.scoutKnowledge ?? (wasWonderKid ? Math.min(FULL_KNOWLEDGE, 1 + g.age * 1.5) : 9),
+        potentialBias: g.potentialBias ?? (Math.random() * 1.6 - 0.8)
     };
+    if (wasWonderKid) goat.youth = true;
+    goat.quality = tierName(getAbility(goat));
     goat.value = recalculateValue(goat);
     return goat;
 };

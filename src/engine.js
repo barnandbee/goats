@@ -1,40 +1,31 @@
-import { getUniqueId, generateStat, createGoat, calcAWMP, recalculateValue, resolveGoatName, getHerdAverages, createWonderKid, isPrime } from './utils';
-import { trainingRegimes, tacticalRoles, rivalHerdNames, europeanTeams, leagueStructure, majorTournamentsPool, competitionAttributes, corporateSponsors } from './constants';
+import { getUniqueId, generateStat, createGoatAt, calcAWMP, recalculateValue, getHerdAverages, createYouthIntake, isPrime } from './utils';
+import { LEAGUE_CASH, LEAGUE_FAN_BOOST, QUALITY_TO_STAT, MATCH_PRIZE, INTENSITIES, EXHAUSTED_BELOW, RECOVERED_AT, FULL_KNOWLEDGE, leagueStat, isWonderKid, nextSeasonQuality, getAbility, tierName, growthChance, getDifficulty, teamPower, matchLuck, nousBonus, rivalScore, matchFatigue, moraleChange, shopIncomePerFan, kitIncomePerFan } from './rules';
+import { trainingRegimes, tacticalRoles, rivalHerdNames, europeanTeams, leagueStructure, competitionAttributes, corporateSponsors } from './constants';
 
-export const generateMarketGoats = (leagueLevel = 5) => {
-    const numGoats = generateStat(3, 10); const newMarketGoats = [];
-    const getMarketQuality = (level) => {
-        const roll = Math.random();
-        if (level === 1) return roll > 0.8 ? 'world class' : roll > 0.4 ? 'elite' : roll > 0.1 ? 'excellent' : 'very good';
-        if (level === 2) return roll > 0.9 ? 'elite' : roll > 0.5 ? 'excellent' : roll > 0.2 ? 'very good' : 'good';
-        if (level === 3) return roll > 0.9 ? 'excellent' : roll > 0.6 ? 'very good' : roll > 0.3 ? 'good' : 'decent';
-        if (level === 4) return roll > 0.9 ? 'very good' : roll > 0.6 ? 'good' : roll > 0.3 ? 'decent' : 'average';
-        return roll > 0.9 ? 'good' : roll > 0.7 ? 'decent' : roll > 0.4 ? 'average' : roll > 0.1 ? 'okay' : 'poor';
-    };
-    for (let i = 0; i < numGoats; i++) newMarketGoats.push(createGoat(getMarketQuality(leagueLevel)));
-    return newMarketGoats;
-};
+// Free agents are around the standard of your league. A better scouting eye judges their potential more tightly.
+export const generateMarketGoats = (leagueLevel = 5, scouting = 5) => Array.from({ length: generateStat(3, 10) }, () => {
+    const goat = createGoatAt(leagueStat(leagueLevel) + Math.random() * 11 - 8.5);
+    goat.scoutKnowledge = Math.min(FULL_KNOWLEDGE, goat.scoutKnowledge + Math.max(0, scouting - 5) * 0.3);
+    goat.value = recalculateValue(goat);
+    return goat;
+});
 
-const generateOpponentRoster = (qualityScore, reqGoats) => {
+// Star goats at rival clubs: better than your league, at a steep premium.
+export const generateRivalMarketGoats = (leagueLevel = 5) => Array.from({ length: 4 }, () => {
+    const goat = createGoatAt(Math.min(47.5, leagueStat(leagueLevel) + 5 + Math.random() * 5));
+    goat.value = Math.round(goat.value * 2.5);
+    return goat;
+});
+
+export const generateOpponentRoster = (qualityScore, reqGoats) => {
     const roles = ['vanguard', 'anchor', 'scout', 'solo', 'solo'];
     return Array.from({ length: reqGoats }, (_, i) => {
-        let q = 'average';
-        if (qualityScore >= 95) q = 'world class';
-        else if (qualityScore >= 85) q = 'elite';
-        else if (qualityScore >= 75) q = 'excellent';
-        else if (qualityScore >= 65) q = 'very good';
-        else if (qualityScore >= 55) q = 'good';
-        else if (qualityScore >= 45) q = 'decent';
-        else if (qualityScore >= 35) q = 'average';
-        else if (qualityScore >= 25) q = 'okay';
-        else if (qualityScore >= 15) q = 'poor';
-        else q = 'very poor';
-        
-        let g = createGoat(q);
-        const statAvg = Math.round(Object.values(g.attributes).reduce((a,b)=>a+b,0) / 13);
-        return { ...g, assignedRole: roles[i] || 'solo', scoutRating: statAvg };
+        const g = createGoatAt(qualityScore * QUALITY_TO_STAT);
+        return { ...g, assignedRole: roles[i] || 'solo', scoutRating: Math.round(getAbility(g)) };
     });
 };
+
+const describeGains = (gains) => Object.entries(gains).map(([attr, n]) => `+${n} ${attr}`).join(' ');
 
 export const advanceDay = (prev) => {
     const newDate = new Date(prev.date); 
@@ -45,57 +36,73 @@ export const advanceDay = (prev) => {
     let currentMoney = prev.money;
     let newFollowing = { ...prev.following };
 
+    const cash = LEAGUE_CASH[prev.farm.leagueLevel];
+    const difficulty = getDifficulty(prev);
+
     if (newLeague.seasonDay === 3 && prev.goats.length > 0 && !prev.activeSponsor) {
-        const averages = getHerdAverages(prev.goats);
-        const leagueMults = [50, 20, 8, 3, 1]; const mult = leagueMults[prev.farm.leagueLevel - 1] || 1;
-        newSponsorshipOffer = { sponsorName: corporateSponsors[Math.floor(Math.random() * corporateSponsors.length)], amount: Math.round(averages.productionScore * mult * 20) + generateStat(100, 500) };
+        const appeal = Math.max(0.5, Math.min(1.5, getHerdAverages(prev.goats).productionScore / leagueStat(prev.farm.leagueLevel)));
+        newSponsorshipOffer = { sponsorName: corporateSponsors[Math.floor(Math.random() * corporateSponsors.length)], amount: Math.round(cash * 0.5 * appeal * difficulty.money) + generateStat(100, 500) };
     }
 
-    const effectiveTrainingLevel = prev.farm.buildings.trainingPitch || 1;
     const medLevel = prev.farm.buildings.medicalCentre || 1; 
-    const assistantBoost = (prev.assistantHerders?.length || 0) * 0.02; 
+    const coaching = { pitchLevel: prev.farm.buildings.trainingPitch || 1, coaches: prev.assistantHerders?.length || 0, styleId: prev.herder.style.id, growth: difficulty.growth };
+    const scouting = prev.herder.stats?.scouting || 5;
 
     const updatedGoats = prev.goats.map(goat => {
-        let newGoat = { ...goat, attributes: { ...goat.attributes } };
-        
-        if (newGoat.trainingFocus === 'resting') {
-            newGoat.condition = Math.min(100, newGoat.condition + 4 + medLevel); 
-            newGoat.trainingBonus = Math.max(0, (newGoat.trainingBonus || 0) - 0.05);
+        const newGoat = { ...goat, attributes: { ...goat.attributes }, potential: { ...goat.potential }, weekGains: { ...(goat.weekGains || {}) } };
+        const intensity = INTENSITIES[newGoat.trainingIntensity] || INTENSITIES.normal;
+
+        // An exhausted goat rests until it has recovered, then goes back to its plan by itself.
+        if (newGoat.recovering && newGoat.condition >= RECOVERED_AT) newGoat.recovering = false;
+        const resting = newGoat.recovering || newGoat.trainingFocus === 'resting';
+
+        if (resting) {
+            newGoat.condition = Math.min(100, newGoat.condition + 5 + medLevel);
+            newGoat.trainingBonus = Math.max(0, (newGoat.trainingBonus || 0) - 0.03);
         } else {
-            newGoat.condition = Math.max(0, newGoat.condition - 5);
-            newGoat.trainingBonus = Math.min(1.0, (newGoat.trainingBonus || 0) + 0.02);
-        }
-        
-        if (newGoat.condition < 40 && newGoat.trainingFocus !== 'resting') { 
-            newGoat.trainingFocus = 'resting'; 
-            newsToday.push({ message: `🥵 ${newGoat.name} is exhausted and resting.`, type: 'bad' }); 
+            newGoat.condition = Math.max(0, Math.min(100, newGoat.condition + intensity.condition + Math.floor((medLevel - 1) / 3)));
+            const regime = trainingRegimes[newGoat.trainingFocus];
+            regime?.affected.forEach(attr => {
+                if (Math.random() < growthChance(newGoat, attr, regime, coaching)) {
+                    newGoat.attributes[attr]++;
+                    newGoat.weekGains[attr] = (newGoat.weekGains[attr] || 0) + 1;
+                }
+            });
+            newGoat.trainingBonus = Math.max(0, (newGoat.trainingBonus || 0) - 0.01);
+            if (Math.random() < intensity.injury) {
+                newGoat.condition = Math.max(0, newGoat.condition - 30);
+                newsToday.push({ message: `🤕 ${newGoat.name} overdid it in training. (-30% Cond)`, type: 'bad' });
+            }
+            if (newGoat.condition < EXHAUSTED_BELOW) {
+                newGoat.recovering = true;
+                newsToday.push({ message: `🥵 ${newGoat.name} is exhausted and will rest until recovered.`, type: 'bad' });
+            }
         }
 
-        const focus = trainingRegimes[newGoat.trainingFocus];
-        
-        if (focus?.affected?.length > 0) {
-            let dailyProb = 0.03 + (newGoat.trainingBonus * 0.05) + (effectiveTrainingLevel * 0.01) + assistantBoost;
-            if (prev.herder.style.id === 'A' && focus?.affected?.includes('DIS')) dailyProb += 0.02;
-            if (prev.herder.style.id === 'B' && (focus?.affected?.includes('STA') || focus?.affected?.includes('FOR'))) dailyProb += 0.02;
-            
-            if (Math.random() < dailyProb) {
-                const attr = focus.affected[Math.floor(Math.random() * focus.affected.length)];
-                if (newGoat.attributes[attr] < newGoat.potential[attr]) { 
-                    newGoat.attributes[attr]++; 
-                    newsToday.push({ message: `🏋️ ${newGoat.name} skill up: ${attr}!`, type: 'good'}); 
-                }
-            }
-        } else if (newGoat.trainingFocus === 'resting' && newGoat.age < newGoat.peakAge) {
-            if (Math.random() < 0.015) {
-                const attrs = Object.keys(newGoat.attributes);
-                const attr = attrs[Math.floor(Math.random() * attrs.length)];
-                if (newGoat.attributes[attr] < newGoat.potential[attr]) newGoat.attributes[attr]++;
-            }
+        // Morale settles back towards a steady level when nothing is happening
+        if (newGoat.morale < 70 && Math.random() < 0.35) newGoat.morale++;
+        else if (newGoat.morale > 85 && Math.random() < 0.2) newGoat.morale--;
+
+        newGoat.scoutKnowledge = Math.min(FULL_KNOWLEDGE, (newGoat.scoutKnowledge ?? FULL_KNOWLEDGE) + 0.008 * scouting);
+        newGoat.quality = tierName(getAbility(newGoat));
+        newGoat.value = recalculateValue(newGoat);
+        if (!newGoat.hailed && isWonderKid(newGoat)) {
+            newGoat.hailed = true;
+            newsToday.push({ message: `🌟 WONDER KID! Your scouts are now certain: ${newGoat.name} can reach the very top.`, type: 'good' });
         }
-        
-        newGoat.value = recalculateValue(newGoat); 
         return newGoat;
     });
+
+    // Monday: the coaches report on last week's training
+    if (newDate.getUTCDay() === 1 && updatedGoats.length > 0) {
+        const improved = updatedGoats.map(g => ({ g, total: Object.values(g.weekGains).reduce((a, b) => a + b, 0) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
+        if (improved.length > 0) {
+            const best = improved.slice(0, 3).map(({ g }) => `${g.name} (${describeGains(g.weekGains)})`).join(', ');
+            const others = improved.length - 3;
+            newsToday.push({ message: `🏋️ TRAINING REPORT: ${best}${others > 0 ? ` and ${others} more improved` : ''}.`, type: 'good' });
+        }
+        updatedGoats.forEach(g => { g.lastWeekGains = g.weekGains; g.weekGains = {}; });
+    }
 
     const eventRoll = Math.random();
     if (eventRoll < 0.03 && updatedGoats.length > 0) {
@@ -122,7 +129,7 @@ export const advanceDay = (prev) => {
         newRivalOffer = { type: 'cash', goat: target, price: Math.round(target.value * 1.3), rivalName: rivalHerdNames[Math.floor(Math.random()*rivalHerdNames.length)] };
     } else if (eventRoll < 0.07 && updatedGoats.length >= 5) {
         const target = [...updatedGoats].sort(() => 0.5 - Math.random())[0];
-        const tradeGoat = createGoat('good'); tradeGoat.value = Math.round(target.value * generateStat(80, 120) / 100);
+        const tradeGoat = createGoatAt(getAbility(target) + Math.random() * 5 - 2.5);
         newRivalOffer = { type: 'trade', goat: target, tradeGoat, rivalName: rivalHerdNames[Math.floor(Math.random()*rivalHerdNames.length)] };
     } else if (eventRoll < 0.075 && updatedGoats.length >= 4) { 
         const target = [...updatedGoats].sort((a,b) => b.value - a.value)[0]; 
@@ -135,13 +142,13 @@ export const advanceDay = (prev) => {
         const eventTypes = ['takeover', 'viral', 'scandal', 'flu', 'hero', 'tax'];
         const ev = eventTypes[Math.floor(Math.random() * eventTypes.length)];
         
-        if (ev === 'takeover' && currentMoney < 500000) {
-            const injection = generateStat(100000, 500000);
+        if (ev === 'takeover' && currentMoney < cash * 5) {
+            const injection = Math.round(cash * generateStat(20, 50) / 10);
             currentMoney += injection;
             newsToday.push({ message: `👔 TAKEOVER! A wealthy eccentric farmer bought the club and injected $${injection.toLocaleString()}!`, type: 'good' });
         } else if (ev === 'viral' && updatedGoats.length > 0) {
             const target = updatedGoats[Math.floor(Math.random() * updatedGoats.length)];
-            const fanBoost = Math.floor((newFollowing.fans || 100) * generateStat(5, 15) / 100) + 1000;
+            const fanBoost = Math.floor((newFollowing.fans || 100) * generateStat(5, 15) / 100) + LEAGUE_FAN_BOOST[prev.farm.leagueLevel];
             newFollowing.fans += fanBoost;
             newsToday.push({ message: `📱 VIRAL! ${target.name}'s parkour video blew up on CaprineTok! Gained ${fanBoost.toLocaleString()} fans!`, type: 'good' });
         } else if (ev === 'scandal' && newFollowing.fans > 5000 && updatedGoats.length > 0) {
@@ -154,7 +161,7 @@ export const advanceDay = (prev) => {
             let hit = 0;
             updatedGoats.forEach(g => { if(Math.random() > 0.5) { g.condition = Math.max(0, g.condition - 40); hit++; } });
             if(hit > 0) newsToday.push({ message: `🦠 OUTBREAK! Caprine Flu sweeps through the herd! Condition plummets.`, type: 'bad' });
-        } else if (ev === 'tax' && currentMoney > 50000) {
+        } else if (ev === 'tax' && currentMoney > cash * 3) {
             const fine = Math.floor(currentMoney * generateStat(20, 50) / 100);
             currentMoney -= fine;
             newsToday.push({ message: `⚖️ AUDIT! The Goat Registration Authority fined the club $${fine.toLocaleString()} for "unlicensed grazing".`, type: 'bad' });
@@ -186,7 +193,7 @@ export const advanceDay = (prev) => {
                 if (opp) {
                     const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
                     const roster = generateOpponentRoster(opp.quality, 3);
-                    competition = { id: 'league', isActive: true, stage: 'select', prize: 1500 * (6 - prev.farm.leagueLevel), details: { title: 'League Fixture', opponentName: opp.name, opponentQuality: opp.quality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
+                    competition = { id: 'league', isActive: true, stage: 'select', prize: MATCH_PRIZE.league(prev.farm.leagueLevel), details: { title: 'League Fixture', opponentName: opp.name, opponentQuality: opp.quality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
                 }
             }
         } else if (prev.nationalCup?.isActive && isDue(prev.nationalCup.nextMatchDate)) {
@@ -201,28 +208,29 @@ export const advanceDay = (prev) => {
             }
             const oppQuality = Math.min(100, Math.max(1, baseQ));
             const roster = generateOpponentRoster(oppQuality, 3);
-            competition = { id: 'cup', isActive: true, stage: 'select', prize: 5000, details: { title: `Goat Association Cup - ${prev.nationalCup.currentRound}`, opponentName: prev.nationalCup.nextOpponent, opponentQuality: oppQuality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
+            competition = { id: 'cup', isActive: true, stage: 'select', prize: MATCH_PRIZE.cup(prev.farm.leagueLevel), details: { title: `Goat Association Cup - ${prev.nationalCup.currentRound}`, opponentName: prev.nationalCup.nextOpponent, opponentQuality: oppQuality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
         } else if (prev.championsBleat?.isActive && isDue(prev.championsBleat.nextMatchDate)) {
             const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
-            const roster = generateOpponentRoster(100, 3);
-            competition = { id: 'bleat', isActive: true, stage: 'select', prize: 15000, details: { title: `The Champions Bleat - ${prev.championsBleat.currentRound}`, opponentName: prev.championsBleat.nextOpponent, opponentQuality: 100, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
+            const roster = generateOpponentRoster(98, 3);
+            competition = { id: 'bleat', isActive: true, stage: 'select', prize: MATCH_PRIZE.bleat(), details: { title: `The Champions Bleat - ${prev.championsBleat.currentRound}`, opponentName: prev.championsBleat.nextOpponent, opponentQuality: 98, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
         } else if (prev.worldCup?.isActive && isDue(prev.worldCup.nextMatchDate)) {
             const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
-            const roster = generateOpponentRoster(95, 3);
-            competition = { id: 'worldCup', isActive: true, stage: 'select', prize: 25000, details: { title: `Goat World Cup - ${prev.worldCup.currentRound}`, opponentName: prev.worldCup.nextOpponent, opponentQuality: 95, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
+            const roster = generateOpponentRoster(94, 3);
+            competition = { id: 'worldCup', isActive: true, stage: 'select', prize: MATCH_PRIZE.worldCup(prev.farm.leagueLevel), details: { title: `Goat World Cup - ${prev.worldCup.currentRound}`, opponentName: prev.worldCup.nextOpponent, opponentQuality: 94, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
         }
     }
 
     return { 
         ...prev, date: newDate, league: newLeague, money: currentMoney, following: newFollowing,
-        sponsorshipOffer: newSponsorshipOffer, goats: updatedGoats, marketGoats: generateMarketGoats(prev.farm.leagueLevel), 
+        sponsorshipOffer: newSponsorshipOffer, goats: updatedGoats, marketGoats: generateMarketGoats(prev.farm.leagueLevel, scouting), 
         competition, news: [...newsToday, ...prev.news].slice(0, 15), scheduledCompetitions: comps, rivalOffer: newRivalOffer 
     };
 };
 
 export const startCompetition = (prev, tacticalAssignments, isForfeit = false) => {
     const { details, prize, id } = prev.competition;
-    const diffMod = prev.difficultyMultiplier || 1.0;
+    const difficulty = getDifficulty(prev);
+    const { tacticalNous = 5, motivation = 5 } = prev.herder.stats || {};
     
     const opponentTeam = details.opponentRoster || generateOpponentRoster(details.opponentQuality, details.requiredGoats);
 
@@ -231,26 +239,13 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
     if (isForfeit) {
         oScore = 150; pScore = 0; win = 'opponent';
     } else {
-        const oScoreBase = opponentTeam.reduce((total, goat) => {
-            const roleDef = tacticalRoles[goat.assignedRole];
-            return total + details.keyAttributes.reduce((sum, attr) => {
-                let val = goat.attributes[attr] || 25;
-                if (roleDef && roleDef.bonuses.includes(attr)) val = Math.round(val * 1.2);
-                return sum + val;
-            }, 0);
-        }, 0) + generateStat(-15, 15);
-        oScore = Math.round(oScoreBase * diffMod);
+        const rivalPower = teamPower(opponentTeam.map(goat => ({ goat, bonuses: tacticalRoles[goat.assignedRole]?.bonuses || [] })), details.keyAttributes) * difficulty.rival;
+        oScore = Math.max(1, Math.round(rivalPower + matchLuck(rivalPower)));
 
-        pScore = Object.entries(tacticalAssignments).reduce((total, [slotKey, goat]) => {
-            if (!goat) return total;
-            const roleId = slotKey.split('_')[1]; 
-            const roleDef = tacticalRoles[roleId];
-            return total + details.keyAttributes.reduce((sum, attr) => {
-                let val = goat.attributes[attr] || 25;
-                if (roleDef.bonuses.includes(attr)) val = Math.round(val * 1.2); 
-                return sum + val;
-            }, 0);
-        }, 0) + generateStat(-15, 15) + (prev.herder.stats.tacticalNous * 2);
+        const lineup = Object.entries(tacticalAssignments).filter(([, goat]) => goat)
+            .map(([slotKey, goat]) => ({ goat: prev.goats.find(g => g.id === goat.id) || goat, bonuses: tacticalRoles[slotKey.split('_')[1]].bonuses }));
+        const power = teamPower(lineup, details.keyAttributes, { captainId: prev.farm.captainId, motivation }) * (1 + nousBonus(tacticalNous));
+        pScore = Math.max(1, Math.round(power + matchLuck(power)));
 
         if (id === 'league' && pScore === oScore) win = 'draw'; else win = pScore >= oScore ? 'player' : 'opponent';
         playerTeamIds = Object.values(tacticalAssignments).filter(Boolean).map(g => g.id);
@@ -262,8 +257,14 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
     const updatedGoats = prev.goats.map(g => {
         if (isForfeit) return { ...g, morale: Math.max(0, g.morale - 20) };
         if (playerTeamIds.includes(g.id)) {
-            const conditionBoost = prev.herder.style.id === 'C' ? 10 : 0;
-            return { ...g, condition: Math.min(100, g.condition + conditionBoost), morale: Math.min(100, g.morale + (win === 'player' ? 10 : -10)), trainingBonus: Math.min(1.0, g.trainingBonus + (win === 'player' ? 0.2 : 0.05)) };
+            const tiredness = matchFatigue(g) - (prev.herder.style.id === 'C' ? 4 : 0);
+            const played = {
+                ...g, condition: Math.max(0, g.condition - tiredness),
+                morale: moraleChange(g, win === 'player' ? 7 : win === 'draw' ? 1 : -7, motivation),
+                trainingBonus: Math.min(1.0, (g.trainingBonus || 0) + (win === 'player' ? 0.4 : 0.3)),
+                scoutKnowledge: Math.min(FULL_KNOWLEDGE, (g.scoutKnowledge ?? FULL_KNOWLEDGE) + 0.4)
+            };
+            return { ...played, value: recalculateValue(played) };
         }
         return g;
     });
@@ -371,8 +372,8 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
             newsToday.unshift({ message: `⛰️ Fünfhundert Award unlocked! You scored 500+ points!`, type: 'good' });
             rec.managerAwards['Fünfhundert'] = (rec.managerAwards['Fünfhundert'] || 0) + 1;
         }
-        if (oScore >= 800 && !rec.managerAwards['Artificial Goat-pocalypse']) {
-            newsToday.unshift({ message: `💥 Artificial Goat-pocalypse Award unlocked! Conceded 800+ points!`, type: 'bad' });
+        if (oScore >= 450 && !rec.managerAwards['Artificial Goat-pocalypse']) {
+            newsToday.unshift({ message: `💥 Artificial Goat-pocalypse Award unlocked! Conceded 450+ points!`, type: 'bad' });
             rec.managerAwards['Artificial Goat-pocalypse'] = (rec.managerAwards['Artificial Goat-pocalypse'] || 0) + 1;
         }
         if (matchGoats.length === 3 && matchGoats.every(g => g.name.split(' ').pop() === 'Scart') && !rec.managerAwards['Need an HDMI']) {
@@ -417,8 +418,8 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
                 const t2 = aiTeams.find(t => !matched.has(t.name) && t.P < 7 && !t1.opponentsPlayed.includes(t.name));
                 if(t2) {
                     matched.add(t1.name); matched.add(t2.name);
-                    const s1Base = Math.round(((t1.quality || 50) + generateStat(0, 40)) * diffMod);
-                    const s2Base = Math.round(((t2.quality || 50) + generateStat(0, 40)) * diffMod);
+                    const s1Base = rivalScore(t1.quality || 50);
+                    const s2Base = rivalScore(t2.quality || 50);
                     const i1 = tbl.findIndex(x=>x.name===t1.name); const i2 = tbl.findIndex(x=>x.name===t2.name);
                     tbl[i1].P++; tbl[i2].P++; tbl[i1].PF += s1Base; tbl[i1].PA += s2Base; tbl[i2].PF += s2Base; tbl[i2].PA += s1Base;
                     tbl[i1].opponentsPlayed.push(t2.name); tbl[i2].opponentsPlayed.push(t1.name);
@@ -454,7 +455,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
     } else if (id === 'worldCup') {
         const wc = { ...prev.worldCup, groups: prev.worldCup.groups ? JSON.parse(JSON.stringify(prev.worldCup.groups)) : null, bracket: prev.worldCup.bracket ? JSON.parse(JSON.stringify(prev.worldCup.bracket)) : null };
         const simMatch = (t1, t2) => {
-            const s1 = 90 + generateStat(0, 30); const s2 = 90 + generateStat(0, 30);
+            const s1 = rivalScore(94); const s2 = rivalScore(94);
             t1.P++; t2.P++; t1.PF+=s1; t1.PA+=s2; t2.PF+=s2; t2.PA+=s1;
             if(s1>s2){ t1.W++; t1.Pts+=3; t2.L++; } else if(s1<s2){ t2.W++; t2.Pts+=3; t1.L++; } else{ t1.D++; t2.D++; t1.Pts+=1; t2.Pts+=1; }
         };
@@ -514,7 +515,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
     } else if (id === 'exhibition') {
         scheduledComps = scheduledComps.filter(c => c.name !== details.title);
         if (win === 'player') {
-            const fanBoost = Math.round(newFollowing.fans * 0.15) + 2000;
+            const fanBoost = Math.round(newFollowing.fans * 0.1) + LEAGUE_FAN_BOOST[prev.farm.leagueLevel];
             newFollowing.fans += fanBoost;
             newFarm.inventory.farmingTools += 1;
             newsToday.unshift({ message: `🎪 EXHIBITION WON! Gained ${fanBoost.toLocaleString()} fans and 1x Farming Tool!`, type: 'good' });
@@ -533,8 +534,8 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         const topOverallGoatArr = Object.entries(rec.goatAppearances || {}).sort((a, b) => b[1] - a[1]);
         
         const kitStoreLevel = prev.farm.buildings.kitStore || 1; const avgWQL = getHerdAverages(updatedGoats).WQL;
-        const replicaKitIncome = Math.round(newFollowing.fans * (avgWQL / 50) * (kitStoreLevel * 10));
-        const shopIncome = Math.round(newFollowing.fans * (prev.farm.buildings.shop * 5));
+        const replicaKitIncome = Math.round(newFollowing.fans * kitIncomePerFan(kitStoreLevel, avgWQL) * difficulty.money);
+        const shopIncome = Math.round(newFollowing.fans * shopIncomePerFan(prev.farm.buildings.shop) * difficulty.money);
         const totalIncome = shopIncome + replicaKitIncome;
         
         const preTaxMoney = Math.max(0, endOfMatchMoney + totalIncome);
@@ -600,9 +601,9 @@ export const processEndOfSeason = (prev) => {
         let currentTable = [...newLeagueTables[i]];
         if (i > 1) currentTable = currentTable.filter(t => t.name !== promoted[i - 1].name);
         if (i < 5) currentTable = currentTable.filter(t => t.name !== relegated[i + 1].name);
-        if (promoted[i]) { let t = {...promoted[i]}; t.quality = Math.min(100, t.quality + 15); currentTable.push(t); }
-        if (relegated[i]) { let t = {...relegated[i]}; t.quality = Math.max(10, t.quality - 15); currentTable.push(t); }
-        newLeagueTables[i] = currentTable.map(team => ({...team, P:0, W:0, D:0, L:0, PF:0, PA:0, Pts:0, opponentsPlayed: []}));
+        if (promoted[i]) { currentTable.push({ ...promoted[i] }); }
+        if (relegated[i]) { currentTable.push({ ...relegated[i] }); }
+        newLeagueTables[i] = currentTable.map(team => ({...team, quality: nextSeasonQuality(team.quality ?? 50, i), P:0, W:0, D:0, L:0, PF:0, PA:0, Pts:0, opponentsPlayed: []}));
         if (i <= 4) cupTeams = cupTeams.concat(newLeagueTables[i].map(t => t.name));
     }
 
@@ -622,13 +623,17 @@ export const processEndOfSeason = (prev) => {
     let retainedGoats = []; let newAssistants = []; let captainLost = false;
 
     prev.goats.forEach(g => {
-        let goat = { ...g, age: g.age + 1 };
+        let goat = { ...g, age: g.age + 1, attributes: { ...g.attributes }, potential: { ...g.potential } };
         
         if (goat.age > goat.peakAge) {
             const wanePct = generateStat(5, 12) / 100;
-            Object.keys(goat.attributes).forEach(attr => { goat.attributes[attr] = Math.max(1, Math.round(goat.attributes[attr] * (1 - wanePct))); });
-            goat.value = recalculateValue(goat);
+            Object.keys(goat.attributes).forEach(attr => { 
+                goat.attributes[attr] = Math.max(1, Math.round(goat.attributes[attr] * (1 - wanePct)));
+                goat.potential[attr] = Math.max(goat.attributes[attr], Math.round(goat.potential[attr] * (1 - wanePct)));
+            });
+            goat.quality = tierName(getAbility(goat));
         }
+        goat.value = recalculateValue(goat);
 
         let retireChance = 0;
         if (goat.age === 7) retireChance = 0.10; else if (goat.age === 8) retireChance = 0.25; else if (goat.age === 9) retireChance = 0.45; else if (goat.age === 10) retireChance = 0.70; else if (goat.age === 11) retireChance = 0.90; else if (goat.age >= 12) retireChance = 1.0;
@@ -679,8 +684,8 @@ export const processEndOfSeason = (prev) => {
     let newHerder = { ...prev.herder, stats: newStats };
 
     const academyLevel = prev.farm.buildings.youthAcademy || 1;
-    const youthIntake = createWonderKid(academyLevel);
-    newsToday.unshift({ message: `🌟 YOUTH INTAKE: The academy has produced a Wonder Kid! Welcome to the herd, ${youthIntake.name}!`, type: 'good' });
+    const youthIntake = createYouthIntake(academyLevel);
+    newsToday.unshift({ message: `🌱 YOUTH INTAKE: ${youthIntake.map(g => g.name).join(', ')} joined from the academy. Train and play them to find out how good they can get.`, type: 'good' });
 
     let newLeague = { ...prev.league, seasonDay: 0, status: 'active', seasonNumber: prev.league.seasonNumber + 1, hasRolledDiceThisSeason: false };
     let newManagerHistory = [...(prev.managerHistory || [])];
@@ -691,7 +696,7 @@ export const processEndOfSeason = (prev) => {
         league: newLeague, leagueTables: newLeagueTables, record: rec, herder: newHerder,
         farm: { ...prev.farm, leagueLevel: newPlayerLeagueLevel, captainId: captainLost ? null : prev.farm.captainId },
         nationalCup: { isActive: isPlayerInCup, currentRound: 'Round of 32', bracket: initialCupBracket, nextMatchDate: cupNextDate, nextOpponent: cupNextOpp },
-        goats: [...retainedGoats, youthIntake], 
+        goats: [...retainedGoats, ...youthIntake], 
         assistantHerders: [...(prev.assistantHerders || []), ...newAssistants],
         news: newsToday, trophyCabinet: tro, managerHistory: newManagerHistory
     };

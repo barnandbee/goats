@@ -1,9 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts';
 import { Users, ListOrdered, Trophy, ClipboardList, CalendarDays, Megaphone, Building, ShoppingCart, Sun, Shield, Star, Globe, XCircle, Shirt, HeartPulse, GraduationCap } from 'lucide-react';
-import { StatBar, StatCard, SortableHeader } from '../components/Shared';
+import { StatBar, StatCard, SortableHeader, PotentialRange } from '../components/Shared';
 import { tacticalRoles, trainingRegimes, startingHerds, managerStyles } from '../constants';
-import { calcAWMP, createGoat } from '../utils';
+import { calcAWMP } from '../utils';
+import { generateRivalMarketGoats } from '../engine';
+import { DIFFICULTIES, INTENSITIES, getAbility, getPotentialRange, getDifficulty, quickSalePrice, buildingCost, isWonderKid } from '../rules';
 import { getSaveSummary, SAVE_KEY, AUTOSAVE_KEY } from '../save';
 
 export const CharacterCreation = ({ onStartGame, onLoadGame }) => {
@@ -13,6 +15,7 @@ export const CharacterCreation = ({ onStartGame, onLoadGame }) => {
     const [style, setStyle] = useState(null); 
     const [herd, setHerd] = useState(null); 
     const [kitColor, setKitColor] = useState('#34D399');
+    const [difficulty, setDifficulty] = useState('steady');
     const kitColors = ['#34D399', '#3B82F6', '#EF4444', '#F59E0B', '#8B5CF6', '#EC4899', '#F97316', '#14B8A6'];
     const baseUrl = import.meta.env.BASE_URL;
 
@@ -39,7 +42,7 @@ export const CharacterCreation = ({ onStartGame, onLoadGame }) => {
                         ))}
                     </div>
                 )}
-                <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); onStartGame({ name, style: managerStyles.find(s=>s.id===style), herd: startingHerds.find(h=>h.id===herd), kitColor }); }}>
+                <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); onStartGame({ name, style: managerStyles.find(s=>s.id===style), herd: startingHerds.find(h=>h.id===herd), kitColor, difficulty }); }}>
                     <div className="grid md:grid-cols-2 gap-6">
                         <div>
                             <label className="block text-lg font-medium text-gray-200 mb-2">Manager Name</label>
@@ -65,6 +68,16 @@ export const CharacterCreation = ({ onStartGame, onLoadGame }) => {
                         </div>
                     </div>
                     <div>
+                        <label className="block text-lg font-medium text-gray-200 mb-2">Difficulty <span className="text-sm text-gray-400">(fixed for the whole career)</span></label>
+                        <div className="grid md:grid-cols-3 gap-4" data-difficulty>
+                            {Object.values(DIFFICULTIES).map(d => (
+                                <button type="button" key={d.id} aria-pressed={difficulty === d.id} onClick={() => setDifficulty(d.id)} className={`text-left p-4 rounded-lg border-2 transition-all ${difficulty === d.id ? 'border-green-500 bg-green-900/40 shadow-[0_0_15px_rgba(34,197,94,0.4)]' : 'border-gray-700 bg-gray-900/60 hover:border-gray-500 hover:bg-gray-800/80'}`}>
+                                    <span className="block font-bold text-lg text-white">{d.name}</span><span className="block text-xs text-gray-300 mt-1">{d.desc}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div>
                         <label className="block text-lg font-medium text-gray-200 mb-2">Select Starting Club</label>
                         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                             {startingHerds.map(h => (
@@ -76,7 +89,7 @@ export const CharacterCreation = ({ onStartGame, onLoadGame }) => {
                                         <p className="text-xs text-gray-300 mb-3 leading-tight">{h.challenge}</p>
                                     </div>
                                     <div>
-                                        <div className="text-xs font-mono text-green-400 mb-1">${(h.startMoney/1000).toFixed(0)}k Budget</div>
+                                        <div className="text-xs font-mono text-green-400 mb-1">${Math.round(h.startMoney * DIFFICULTIES[difficulty].money).toLocaleString()} Budget</div>
                                         <p className="text-[10px] text-purple-400 font-bold uppercase">{h.perk}</p>
                                     </div>
                                 </div>
@@ -90,9 +103,9 @@ export const CharacterCreation = ({ onStartGame, onLoadGame }) => {
     );
 };
 
-export const Dashboard = ({ herder, farm, goats, news, record, trophies, league, leagueTable, date, difficultyMultiplier, setDifficultyMultiplier, activeSponsor, competition, onResumeMatch }) => {
+export const Dashboard = ({ herder, farm, goats, news, record, trophies, league, leagueTable, date, activeSponsor, competition, onResumeMatch }) => {
     const topGoatsByValue = [...goats].sort((a, b) => b.value - a.value).slice(0, 5);
-    const chartData = topGoatsByValue.map(g => ({ name: g.name.split(' ')[0], Value: g.value }));
+    const chartData = topGoatsByValue.map(g => ({ name: g.name.startsWith("Lil' ") ? g.name.slice(5) : g.name.split(' ')[0], Value: g.value }));
     let upcomingMatch = null;
     if (league.status === 'active') {
         const playerTeam = leagueTable.find(t => t.name === farm.name);
@@ -103,18 +116,10 @@ export const Dashboard = ({ herder, farm, goats, news, record, trophies, league,
             upcomingMatch = { opponent: opp.name, days: daysUntilSat }; 
         }
     }
-    let diffLabel = 'Easy Grass Nibbling'; let diffColor = 'text-green-400'; let diffThumb = 'bg-green-500';
-    if (difficultyMultiplier > 1.66) { diffLabel = 'Hard Grass'; diffColor = 'text-red-400'; diffThumb = 'bg-red-500'; }
-    else if (difficultyMultiplier > 1.3) { diffLabel = 'Grass Middling'; diffColor = 'text-yellow-400'; diffThumb = 'bg-yellow-500'; }
-
     return (
         <div className="p-4 md:p-6 space-y-6 animate-fade-in">
             <div className="flex flex-col md:flex-row justify-between md:items-end mb-4">
                 <h1 className="text-3xl font-bold text-white mb-4 md:mb-0">Welcome, {herder.name}!</h1>
-                <div className="bg-gray-800 p-3 rounded-lg border border-gray-700 w-full md:w-64">
-                    <p className="text-[10px] text-gray-400 uppercase font-bold tracking-widest mb-2 flex justify-between"><span>Difficulty</span><span className={diffColor}>{diffLabel}</span></p>
-                    <input type="range" min="1.0" max="2.0" step="0.05" value={difficultyMultiplier || 1.0} onChange={(e) => setDifficultyMultiplier(parseFloat(e.target.value))} className={`w-full h-2 rounded-lg appearance-none cursor-pointer ${diffThumb} opacity-80 hover:opacity-100 transition`} style={{ background: 'var(--tw-colors-gray-600)' }}/>
-                </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <StatCard icon={<Users className="text-green-400"/>} label="Total Goats" value={goats.length} />
@@ -158,12 +163,12 @@ export const Dashboard = ({ herder, farm, goats, news, record, trophies, league,
 
 export const FollowingScreen = ({ following, farmBuildings, money, onUpgradeBuilding }) => {
     const buildings = [
-        { id: 'trainingPitch', name: 'Training Pitch', icon: <Sun size={24}/>, desc: 'Increases effectiveness of daily pasture training.', baseCost: 15000 },
+        { id: 'trainingPitch', name: 'Training Pitch', icon: <Sun size={24}/>, desc: 'Every goat improves faster in training.', baseCost: 15000 },
         { id: 'stadium', name: 'Match Facilities', icon: <Building size={24}/>, desc: 'Boosts fan generation after competition wins.', baseCost: 20000 },
         { id: 'shop', name: 'Farm Shop', icon: <ShoppingCart size={24}/>, desc: 'Increases end-of-season income per fan.', baseCost: 10000 },
         { id: 'kitStore', name: 'Replica Kit Store', icon: <Shirt size={24}/>, desc: 'Generates kit revenue based on Wool Quality (WQL).', baseCost: 12000 },
         { id: 'medicalCentre', name: 'Medical Centre', icon: <HeartPulse size={24}/>, desc: 'Improves condition recovery and reduces permanent injury risks.', baseCost: 18000 },
-        { id: 'youthAcademy', name: 'Youth Academy', icon: <GraduationCap size={24}/>, desc: 'Increases the starting attributes and potential of your annual Wonder Kid.', baseCost: 25000 }
+        { id: 'youthAcademy', name: 'Youth Academy', icon: <GraduationCap size={24}/>, desc: 'Better youngsters each season, with a higher chance of a real wonder kid.', baseCost: 25000 }
     ];
     
     return (
@@ -172,7 +177,7 @@ export const FollowingScreen = ({ following, farmBuildings, money, onUpgradeBuil
             <div className="bg-gradient-to-r from-blue-900 to-gray-900 p-6 rounded-xl border border-blue-500 shadow-lg text-center mb-8 relative overflow-hidden"><Megaphone className="absolute top-0 right-0 w-48 h-48 opacity-5 transform translate-x-8 -translate-y-8 text-white" /><p className="text-blue-300 font-bold uppercase tracking-widest text-sm mb-2 relative z-10">Total Fanbase</p><div className="text-6xl font-black text-white flex items-center justify-center relative z-10">{following.fans.toLocaleString()}</div><p className="text-gray-400 mt-4 text-sm relative z-10">Fans buy merchandise at the end of every season. Keep winning to grow your following!</p></div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {buildings.map(b => {
-                    const currentLevel = farmBuildings[b.id] || 1; const cost = currentLevel * b.baseCost;
+                    const currentLevel = farmBuildings[b.id] || 1; const cost = buildingCost(b.baseCost, currentLevel);
                     return (
                         <div key={b.id} className="bg-gray-800 p-5 rounded-lg border border-gray-700 flex flex-col justify-between hover:border-gray-500 transition duration-300">
                             <div><div className="flex justify-between items-center mb-3"><div className="bg-gray-700 p-2 rounded-full text-green-400">{b.icon}</div><span className="bg-gray-900 px-3 py-1 rounded text-xs font-bold text-white border border-gray-600 shadow-inner">Level {currentLevel}</span></div><h3 className="text-xl font-bold text-white mb-2">{b.name}</h3><p className="text-sm text-gray-400 mb-6">{b.desc}</p></div>
@@ -185,35 +190,49 @@ export const FollowingScreen = ({ following, farmBuildings, money, onUpgradeBuil
     );
 };
 
+const GoatName = ({ goat, captainId, onSelect }) => (
+    <button type="button" onClick={() => onSelect(goat)} className="font-medium text-white hover:text-green-400 transition-colors text-left">
+        {goat.name}
+        {captainId === goat.id && <span className="bg-yellow-400 text-black text-[10px] font-black px-1 rounded ml-2" title="Captain">C</span>}
+        {isWonderKid(goat) && <span className="bg-purple-500 text-white text-[10px] font-black px-1 rounded ml-2">WONDER KID</span>}
+    </button>
+);
+
+const herdSortValue = {
+    ability: getAbility,
+    potential: (g) => { const r = getPotentialRange(g); return r.low + r.high; }
+};
+
 export const HerdList = ({ goats, captainId, onSelectGoat, onSellGoat }) => {
     const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'ascending' });
     const requestSort = (key) => { let direction = 'ascending'; if (sortConfig.key === key && sortConfig.direction === 'ascending') direction = 'descending'; setSortConfig({ key, direction }); };
+    const valueOf = herdSortValue[sortConfig.key] || ((g) => g[sortConfig.key]);
     const sortedGoats = [...goats].sort((a, b) => {
-        let aValue = a[sortConfig.key]; let bValue = b[sortConfig.key];
-        if (sortConfig.key.includes('.')) { const keys = sortConfig.key.split('.'); aValue = a; bValue = b; keys.forEach(k => { aValue = aValue?.[k]; bValue = bValue?.[k]; }); }
+        const aValue = valueOf(a); const bValue = valueOf(b);
         if (aValue < bValue) return sortConfig.direction === 'ascending' ? -1 : 1;
         if (aValue > bValue) return sortConfig.direction === 'ascending' ? 1 : -1;
         return 0;
     });
+    const columns = [['name', 'Name'], ['age', 'Age'], ['condition', 'Cond.'], ['morale', 'Morale'], ['ability', 'Ability'], ['potential', 'Potential'], ['value', 'Value']];
     return (
         <div className="bg-gray-800 p-4 rounded-lg shadow-xl overflow-x-auto border border-gray-700 animate-fade-in">
-            <h2 className="text-2xl font-bold text-white mb-4">My Herd</h2>
+            <h2 className="text-2xl font-bold text-white mb-1">My Herd</h2>
+            <p className="text-gray-400 text-sm mb-4">Selling straight away pays 60% of a goat's value. Potential is an estimate that sharpens as goats play and your scouts watch them.</p>
             <table className="min-w-full text-sm text-left text-gray-300">
                 <thead className="text-xs text-green-400 uppercase bg-gray-700">
-                    <tr><SortableHeader sortKey="name" sortConfig={sortConfig} requestSort={requestSort}>Name</SortableHeader><SortableHeader sortKey="age" sortConfig={sortConfig} requestSort={requestSort}>Age</SortableHeader><SortableHeader sortKey="condition" sortConfig={sortConfig} requestSort={requestSort}>Cond.</SortableHeader><SortableHeader sortKey="morale" sortConfig={sortConfig} requestSort={requestSort}>Morale</SortableHeader><SortableHeader sortKey="attributes.AGI" sortConfig={sortConfig} requestSort={requestSort}>AGI</SortableHeader><SortableHeader sortKey="attributes.STA" sortConfig={sortConfig} requestSort={requestSort}>STA</SortableHeader><SortableHeader sortKey="attributes.FOR" sortConfig={sortConfig} requestSort={requestSort}>FOR</SortableHeader><SortableHeader sortKey="value" sortConfig={sortConfig} requestSort={requestSort}>Value</SortableHeader><th className="px-4 py-3">Action</th></tr>
+                    <tr>{columns.map(([key, label]) => <SortableHeader key={key} sortKey={key} sortConfig={sortConfig} requestSort={requestSort}>{label}</SortableHeader>)}<th className="px-4 py-3">Action</th></tr>
                 </thead>
                 <tbody>
                     {sortedGoats.map((goat, index) => (
                         <tr key={goat.id} className={`border-b border-gray-700 hover:bg-gray-600 transition duration-200 ${index % 2 === 0 ? 'bg-gray-900' : 'bg-gray-800'}`}>
-                            <td className="px-4 py-2 font-medium text-white cursor-pointer hover:text-green-400 transition-colors" onClick={() => onSelectGoat(goat)}>{goat.name} {captainId === goat.id && <span className="bg-yellow-400 text-black text-[10px] font-black px-1 rounded ml-2" title="Captain">C</span>}</td>
+                            <td className="px-4 py-2"><GoatName goat={goat} captainId={captainId} onSelect={onSelectGoat} /></td>
                             <td className="px-4 py-2">{goat.age}</td>
                             <td className={`px-4 py-2 font-bold ${goat.condition < 40 ? 'text-red-500' : 'text-white'}`}>{goat.condition}%</td>
                             <td className="px-4 py-2">{goat.morale}%</td>
-                            <td className="px-4 py-2"><StatBar value={goat.attributes.AGI} /></td>
-                            <td className="px-4 py-2"><StatBar value={goat.attributes.STA} /></td>
-                            <td className="px-4 py-2"><StatBar value={goat.attributes.FOR} /></td>
+                            <td className="px-4 py-2"><StatBar value={Math.round(getAbility(goat))} /></td>
+                            <td className="px-4 py-2"><PotentialRange goat={goat} /></td>
                             <td className="px-4 py-2 font-mono">${goat.value.toLocaleString()}</td>
-                            <td className="px-4 py-2"><button onClick={() => onSellGoat(goat)} className="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-1 px-3 text-xs rounded shadow transition">Sell</button></td>
+                            <td className="px-4 py-2"><button onClick={() => onSellGoat(goat)} className="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-1 px-3 text-xs rounded shadow transition whitespace-nowrap">Sell ${quickSalePrice(goat).toLocaleString()}</button></td>
                         </tr>
                     ))}
                 </tbody>
@@ -222,9 +241,10 @@ export const HerdList = ({ goats, captainId, onSelectGoat, onSellGoat }) => {
     );
 };
 
-export const GoatMarketScreen = ({ marketGoats = [], money, onBuyGoat, onSelectGoat }) => {
+export const GoatMarketScreen = ({ marketGoats = [], leagueLevel, money, onBuyGoat, onSelectGoat }) => {
     const [view, setView] = useState('free');
-    const rivalMarketGoats = useMemo(() => { return Array.from({length: 4}, () => { const g = createGoat('elite'); g.value = Math.round(g.value * 2.5); return g; }); }, [marketGoats]); 
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new day (new marketGoats) brings new rival goats
+    const rivalMarketGoats = useMemo(() => generateRivalMarketGoats(leagueLevel), [marketGoats, leagueLevel]);
     const displayGoats = view === 'free' ? marketGoats : rivalMarketGoats;
     return (
         <div className="bg-gray-800 p-4 rounded-lg shadow-xl overflow-x-auto border border-gray-700 animate-fade-in">
@@ -232,18 +252,17 @@ export const GoatMarketScreen = ({ marketGoats = [], money, onBuyGoat, onSelectG
                 <h2 className="text-2xl font-bold text-white">Goat Market</h2>
                 <div className="flex bg-gray-900 rounded-lg p-1 border border-gray-700"><button onClick={()=>setView('free')} className={`px-4 py-2 rounded text-sm font-bold transition ${view === 'free' ? 'bg-green-600 text-white shadow-inner' : 'text-gray-400 hover:text-white'}`}>Free Agents</button><button onClick={()=>setView('rival')} className={`px-4 py-2 rounded text-sm font-bold transition ${view === 'rival' ? 'bg-purple-600 text-white shadow-inner' : 'text-gray-400 hover:text-white'}`}>Rival Buyouts</button></div>
             </div>
-            <p className="text-gray-400 mb-6">{view === 'free' ? 'A new selection of unattached goats arrives each day.' : 'Poach elite talent from rival herds. Expect to pay a massive premium.'}</p>
+            <p className="text-gray-400 mb-6">{view === 'free' ? 'A new selection of unattached goats arrives each day, around the standard of your league.' : 'Poach goats that are better than your league. Expect to pay a massive premium.'}</p>
             <table className="min-w-full text-sm text-left text-gray-300">
-                <thead className={`text-xs uppercase bg-gray-700 ${view === 'free' ? 'text-green-400' : 'text-purple-400'}`}><tr><th scope="col" className="px-4 py-3">Name</th><th scope="col" className="px-4 py-3">Age</th><th scope="col" className="px-4 py-3">AGI</th><th scope="col" className="px-4 py-3">STA</th><th scope="col" className="px-4 py-3">FOR</th><th scope="col" className="px-4 py-3">{view === 'rival' ? 'Buyout Clause' : 'Price'}</th><th scope="col" className="px-4 py-3">Action</th></tr></thead>
+                <thead className={`text-xs uppercase bg-gray-700 ${view === 'free' ? 'text-green-400' : 'text-purple-400'}`}><tr><th scope="col" className="px-4 py-3">Name</th><th scope="col" className="px-4 py-3">Age</th><th scope="col" className="px-4 py-3">Ability</th><th scope="col" className="px-4 py-3">Potential</th><th scope="col" className="px-4 py-3">{view === 'rival' ? 'Buyout Clause' : 'Price'}</th><th scope="col" className="px-4 py-3">Action</th></tr></thead>
                 <tbody>
-                    {displayGoats.length === 0 && (<tr><td colSpan="7" className="text-center py-8 text-gray-500 italic">The market is empty today. Check back tomorrow!</td></tr>)}
+                    {displayGoats.length === 0 && (<tr><td colSpan="6" className="text-center py-8 text-gray-500 italic">The market is empty today. Check back tomorrow!</td></tr>)}
                     {displayGoats.map((goat, index) => (
                         <tr key={goat.id} className={`border-b border-gray-700 hover:bg-gray-600 transition duration-200 ${index % 2 === 0 ? 'bg-gray-900' : 'bg-gray-800'}`}>
                             <td className="px-4 py-2 font-medium text-white cursor-pointer hover:text-green-400 transition" onClick={() => onSelectGoat(goat)}>{goat.name} {view === 'rival' && <Star size={12} className="inline text-yellow-400 ml-1 mb-1"/>}</td>
                             <td className="px-4 py-2">{goat.age}</td>
-                            <td className="px-4 py-2"><StatBar value={goat.attributes.AGI} /></td>
-                            <td className="px-4 py-2"><StatBar value={goat.attributes.STA} /></td>
-                            <td className="px-4 py-2"><StatBar value={goat.attributes.FOR} /></td>
+                            <td className="px-4 py-2"><StatBar value={Math.round(getAbility(goat))} /></td>
+                            <td className="px-4 py-2"><PotentialRange goat={goat} /></td>
                             <td className="px-4 py-2 text-yellow-400 font-mono font-semibold">${goat.value.toLocaleString()}</td>
                             <td className="px-4 py-2"><button onClick={() => onBuyGoat(goat, view === 'rival')} disabled={money < goat.value} className={`${view === 'free' ? 'bg-green-600 hover:bg-green-700' : 'bg-purple-600 hover:bg-purple-700'} text-white font-bold py-1 px-4 text-xs rounded shadow transition disabled:bg-gray-600 disabled:cursor-not-allowed`}>{view === 'rival' ? 'Poach' : 'Buy'}</button></td>
                         </tr>
@@ -254,8 +273,10 @@ export const GoatMarketScreen = ({ marketGoats = [], money, onBuyGoat, onSelectG
     );
 };
 
+const trainingSelect = 'bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white focus:ring-2 focus:ring-green-500 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+
 export const PastureManagementScreen = ({ goats, assistantHerders = [], farmInventory, onUseTool, onUpdateTraining, onUpdateAllTraining }) => {
-    const totalBoost = assistantHerders.length * 2;
+    const totalBoost = Math.min(30, assistantHerders.length * 3);
 
     return (
         <div className="space-y-6 animate-fade-in">
@@ -264,7 +285,7 @@ export const PastureManagementScreen = ({ goats, assistantHerders = [], farmInve
                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-4">
                     <p className="text-gray-400 text-sm">Retired goats join your staff to help guide the next generation.</p>
                     <div className="mt-2 md:mt-0 bg-green-900/30 border border-green-500 text-green-400 px-4 py-2 rounded-lg font-bold text-sm">
-                        Global Training Boost: +{totalBoost}%
+                        Training Speed: +{totalBoost}%
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-3">
@@ -307,28 +328,39 @@ export const PastureManagementScreen = ({ goats, assistantHerders = [], farmInve
             </div>
 
             <div className="bg-gray-800 p-4 md:p-6 rounded-lg shadow-xl border border-gray-700">
-                <h2 className="text-2xl font-bold text-white mb-2">Pasture Management</h2>
-                <div className="flex flex-col md:flex-row justify-between md:items-center mb-6 space-y-4 md:space-y-0">
-                    <p className="text-gray-400">Assign training focuses. Exhausted goats ({'<'} 40%) are forced to rest.</p>
-                    <div className="flex items-center space-x-3 bg-gray-900 p-2 rounded-lg border border-gray-600 shadow-inner">
-                        <span className="text-sm font-bold text-green-400">Set All To:</span>
-                        <select onChange={(e) => { if(e.target.value) onUpdateAllTraining(e.target.value); e.target.value = ''; }} className="bg-gray-700 border border-gray-500 rounded-lg px-3 py-1 text-white focus:ring-2 focus:ring-green-500 focus:outline-none cursor-pointer">
-                            <option value="">-- Select Regime --</option>
+                <h2 className="text-2xl font-bold text-white mb-2">Training Plan</h2>
+                <div className="flex flex-col md:flex-row justify-between md:items-center mb-6 gap-4">
+                    <p className="text-gray-400 text-sm max-w-xl">Plans run until you change them, and coaches report every Monday. Harder work brings faster growth but tires goats and risks injury. Goats below 40% rest until they recover, then return to their plan. Playing matches also speeds up development.</p>
+                    <div className="flex flex-wrap items-center gap-2 bg-gray-900 p-2 rounded-lg border border-gray-600 shadow-inner">
+                        <span className="text-sm font-bold text-green-400">Set all to:</span>
+                        <select aria-label="Set focus for all goats" onChange={(e) => { if (e.target.value) onUpdateAllTraining({ trainingFocus: e.target.value }); e.target.value = ''; }} className={trainingSelect}>
+                            <option value="">Focus...</option>
                             {Object.entries(trainingRegimes).map(([key, regime]) => (<option key={key} value={key}>{regime.name}</option>))}
+                        </select>
+                        <select aria-label="Set intensity for all goats" onChange={(e) => { if (e.target.value) onUpdateAllTraining({ trainingIntensity: e.target.value }); e.target.value = ''; }} className={trainingSelect}>
+                            <option value="">Intensity...</option>
+                            {Object.values(INTENSITIES).map(i => (<option key={i.id} value={i.id}>{i.name}</option>))}
                         </select>
                     </div>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="min-w-full text-sm text-left text-gray-300">
-                        <thead className="text-xs text-green-400 uppercase bg-gray-700"><tr><th scope="col" className="px-4 py-3">Goat</th><th scope="col" className="px-4 py-3">Current Focus</th><th scope="col" className="px-4 py-3">Condition</th></tr></thead>
+                        <thead className="text-xs text-green-400 uppercase bg-gray-700"><tr>{['Goat', 'Ability', 'Potential', 'Focus', 'Intensity', 'Condition', 'Last week'].map(h => <th key={h} scope="col" className="px-4 py-3">{h}</th>)}</tr></thead>
                         <tbody>
-                            {goats.map((goat, index) => (
-                                <tr key={goat.id} className={`border-b border-gray-700 ${index % 2 === 0 ? 'bg-gray-900' : 'bg-gray-800'}`}>
-                                    <td className="px-4 py-2 font-medium text-white">{goat.name}</td>
-                                    <td className="px-4 py-2"><select value={goat.trainingFocus} onChange={(e) => onUpdateTraining(goat.id, e.target.value)} disabled={goat.condition < 40} className="bg-gray-700 border border-gray-600 rounded-lg px-2 py-1 text-white focus:ring-2 focus:ring-green-500 focus:outline-none disabled:bg-gray-500 disabled:cursor-not-allowed cursor-pointer">{Object.entries(trainingRegimes).map(([key, regime]) => (<option key={key} value={key}>{regime.name}</option>))}</select></td>
-                                    <td className={`px-4 py-2 font-bold ${goat.condition < 40 ? 'text-red-500' : 'text-white'}`}>{goat.condition < 40 ? `Exhausted (${goat.condition}%)` : `${goat.condition}%`}</td>
-                                </tr>
-                            ))}
+                            {goats.map((goat, index) => {
+                                const gains = Object.entries(goat.lastWeekGains || {});
+                                return (
+                                    <tr key={goat.id} className={`border-b border-gray-700 ${index % 2 === 0 ? 'bg-gray-900' : 'bg-gray-800'}`}>
+                                        <td className="px-4 py-2 font-medium text-white">{goat.name}</td>
+                                        <td className="px-4 py-2"><StatBar value={Math.round(getAbility(goat))} /></td>
+                                        <td className="px-4 py-2"><PotentialRange goat={goat} /></td>
+                                        <td className="px-4 py-2"><select aria-label={`Focus for ${goat.name}`} title={trainingRegimes[goat.trainingFocus]?.description} value={goat.trainingFocus} onChange={(e) => onUpdateTraining(goat.id, { trainingFocus: e.target.value })} className={trainingSelect}>{Object.entries(trainingRegimes).map(([key, regime]) => (<option key={key} value={key}>{regime.name}</option>))}</select></td>
+                                        <td className="px-4 py-2"><select aria-label={`Intensity for ${goat.name}`} value={goat.trainingIntensity || 'normal'} disabled={goat.trainingFocus === 'resting'} onChange={(e) => onUpdateTraining(goat.id, { trainingIntensity: e.target.value })} className={trainingSelect}>{Object.values(INTENSITIES).map(i => (<option key={i.id} value={i.id}>{i.name}</option>))}</select></td>
+                                        <td className={`px-4 py-2 font-bold whitespace-nowrap ${goat.condition < 40 ? 'text-red-500' : 'text-white'}`}>{goat.condition}%{goat.recovering && <span className="text-yellow-400 text-xs ml-2">Recovering</span>}</td>
+                                        <td className="px-4 py-2 text-xs whitespace-nowrap">{gains.length ? <span className="text-green-400">{gains.map(([attr, n]) => `+${n} ${attr}`).join(' ')}</span> : <span className="text-gray-500">No change</span>}</td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -404,7 +436,7 @@ export const CompetitionsScreen = ({ leagueTable, playerFarmName, playerLeagueLe
                             <div key={comp.id} className={`bg-gray-900 p-5 rounded-lg border transition duration-300 ${isActive ? 'border-yellow-400 shadow-[0_0_15px_rgba(250,204,21,0.2)]' : 'border-gray-700 hover:border-gray-500'}`}>
                                 <div className="flex justify-between items-start">
                                     <div className="flex-grow"><h3 className="text-xl font-bold text-green-400">{comp.name}</h3><p className="text-sm text-gray-400 flex items-center mt-2"><CalendarDays className="w-4 h-4 mr-2" /> {new Date(comp.date).toDateString()}</p><p className="mt-2 text-gray-300 text-sm">{comp.description}</p></div>
-                                    <div className="text-right ml-4 bg-gray-800 p-3 rounded border border-gray-700"><div className="text-[10px] text-gray-500 uppercase tracking-widest mb-1">Rewards</div><div className="text-green-400 font-bold text-sm leading-tight">+15% Fans<br/>1x Farming Tool</div></div>
+                                    <div className="text-right ml-4 bg-gray-800 p-3 rounded border border-gray-700"><div className="text-[10px] text-gray-500 uppercase tracking-widest mb-1">Rewards</div><div className="text-green-400 font-bold text-sm leading-tight">+10% Fans or more<br/>1x Farming Tool</div></div>
                                 </div>
                                 <div className="mt-5 flex items-center justify-between border-t border-gray-800 pt-4"><span className={`text-sm font-bold tracking-widest uppercase ${isActive ? 'text-yellow-400 animate-pulse' : 'text-blue-400'}`}>{isActive ? "HAPPENING TODAY!" : `${daysUntil} Days Remaining`}</span><button onClick={() => onActivateCompetition(comp)} className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-8 rounded-lg text-sm shadow transition disabled:bg-gray-700 disabled:text-gray-500" disabled={!isActive}>Enter Showcase</button></div>
                             </div>
@@ -444,7 +476,7 @@ export const CompetitionsScreen = ({ leagueTable, playerFarmName, playerLeagueLe
     );
 };
 
-export const ManagerProfileScreen = ({ herder, farm, farmMoney, league, record, trophies, historyArr, onRenameTeam, onRenameManager, onOpenDiceModal }) => {
+export const ManagerProfileScreen = ({ herder, difficulty, farm, farmMoney, league, record, trophies, historyArr, onRenameTeam, onRenameManager, onOpenDiceModal }) => {
     const { stats } = herder;
     const winPercentage = record.totalMatches > 0 ? Math.round((record.wins / record.totalMatches) * 100) : 0;
     const topGoatArr = Object.entries(record.goatAppearances || {}).sort((a, b) => b[1] - a[1]);
@@ -503,12 +535,12 @@ export const ManagerProfileScreen = ({ herder, farm, farmMoney, league, record, 
                     </div>
                 </div>
                 <div className="lg:col-span-2 bg-gray-800 p-6 rounded-lg border border-gray-700 shadow-xl">
-                    <div className="flex justify-between items-end mb-4"><h3 className="text-xl font-bold text-white">Manager Attributes</h3><div className="text-right"><p className="text-sm text-gray-400">Level {stats.level}</p><p className="text-xs font-mono text-green-400">{stats.xp} / {stats.nextLevelXp} XP</p></div></div>
+                    <div className="flex justify-between items-end mb-4"><h3 className="text-xl font-bold text-white">Manager Attributes</h3><div className="text-right"><p className="text-sm text-gray-400">Level {stats.level} · {getDifficulty({ difficulty }).name} career</p><p className="text-xs font-mono text-green-400">{stats.xp} / {stats.nextLevelXp} XP</p></div></div>
                     <div className="w-full bg-gray-900 rounded-full h-2 mb-6 border border-gray-700"><div className="bg-blue-500 h-2 rounded-full transition-all duration-500" style={{ width: `${(stats.xp / stats.nextLevelXp) * 100}%` }}></div></div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="bg-gray-900 p-4 rounded border border-gray-700"><p className="text-xs text-gray-500 uppercase font-bold mb-1">Tactical Nous</p><p className="text-2xl font-black text-purple-400">{stats.tacticalNous}</p><p className="text-[10px] text-gray-400 mt-1">Improves Match Engine decisions.</p></div>
-                        <div className="bg-gray-900 p-4 rounded border border-gray-700"><p className="text-xs text-gray-500 uppercase font-bold mb-1">Motivation</p><p className="text-2xl font-black text-yellow-400">{stats.motivation}</p><p className="text-[10px] text-gray-400 mt-1">Boosts post-match morale gains.</p></div>
-                        <div className="bg-gray-900 p-4 rounded border border-gray-700"><p className="text-xs text-gray-500 uppercase font-bold mb-1">Scouting Eye</p><p className="text-2xl font-black text-blue-400">{stats.scouting}</p><p className="text-[10px] text-gray-400 mt-1">Reveals tighter potential ranges.</p></div>
+                        <div className="bg-gray-900 p-4 rounded border border-gray-700"><p className="text-xs text-gray-500 uppercase font-bold mb-1">Tactical Nous</p><p className="text-2xl font-black text-purple-400">{stats.tacticalNous}</p><p className="text-[10px] text-gray-400 mt-1">Raises your team's match score.</p></div>
+                        <div className="bg-gray-900 p-4 rounded border border-gray-700"><p className="text-xs text-gray-500 uppercase font-bold mb-1">Motivation</p><p className="text-2xl font-black text-yellow-400">{stats.motivation}</p><p className="text-[10px] text-gray-400 mt-1">Better team talks: higher scores and morale.</p></div>
+                        <div className="bg-gray-900 p-4 rounded border border-gray-700"><p className="text-xs text-gray-500 uppercase font-bold mb-1">Scouting Eye</p><p className="text-2xl font-black text-blue-400">{stats.scouting}</p><p className="text-[10px] text-gray-400 mt-1">Pins down goats' potential faster.</p></div>
                     </div>
                 </div>
             </div>
@@ -664,7 +696,7 @@ export const AboutScreen = ({ record }) => {
         'Moonlight Shadow': { icon: '🌙', desc: 'Played a match with three goats whose first name is Luna.' },
         'Not Obsolete Yet': { icon: '💾', desc: 'Used a goat aged 10 or older in any match.' },
         'Fünfhundert': { icon: '⛰️', desc: 'Scored 500 points or more in a single match.' },
-        'Artificial Goat-pocalypse': { icon: '💥', desc: 'Opposition scored 800 points or more against you during a match.' },
+        'Artificial Goat-pocalypse': { icon: '💥', desc: 'Opposition scored 450 points or more against you during a match.' },
         'Need an HDMI': { icon: '📺', desc: 'Played a match with three goats that have the surname Scart.' },
         'Champion Conundrum': { icon: '🧩', desc: 'Finished first in any league with an AWMP% lower than 100%.' },
         "Top O' The World": { icon: '🌍', desc: 'Won the Goat World Cup.' }
@@ -693,7 +725,7 @@ export const AboutScreen = ({ record }) => {
                         <li className="flex items-start"><span className="text-green-400 mr-3">🐐</span><div><strong>Dynamic 10-Tier Scouting:</strong> Scout, purchase, and aggressively poach rival goats using a comprehensive 50-point attribute system.</div></li>
                         <li className="flex items-start"><span className="text-green-400 mr-3">📋</span><div><strong>Tactical Match Engine:</strong> Assign specific tactical roles (Vanguard, Anchor, Scout) to counter opponent rosters and secure victory across multiple statistical fronts.</div></li>
                         <li className="flex items-start"><span className="text-green-400 mr-3">💰</span><div><strong>Deep Economy & Infrastructure:</strong> Manage stadium expansions, negotiate lucrative corporate sponsorships, and drive replica kit sales based on herd Wool Quality (WQL).</div></li>
-                        <li className="flex items-start"><span className="text-green-400 mr-3">🧬</span><div><strong>The Circle of Life:</strong> Nurture 1-year-old Wonder Kids into club legends. Watch attributes naturally wane as players age, eventually hiring retired stars as Assistant Herders.</div></li>
+                        <li className="flex items-start"><span className="text-green-400 mr-3">🧬</span><div><strong>The Circle of Life:</strong> Raise academy youngsters into club legends. Their potential is hidden at first, and a real wonder kid is rare. Watch attributes naturally wane as players age, eventually hiring retired stars as Assistant Herders.</div></li>
                         <li className="flex items-start"><span className="text-green-400 mr-3">🏆</span><div><strong>Expansive Competitions:</strong> Climb a brutal 5-tier league system featuring promotion and relegation, battle through the Goat Association Cup, conquer Europe in the Champions Bleat, and battle globally in the World Cup.</div></li>
                     </ul>
                 </div>

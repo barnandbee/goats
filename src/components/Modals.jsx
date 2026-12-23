@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { XCircle } from 'lucide-react';
-import { StatBar } from './Shared';
-import { tacticalRoles } from '../constants';
+import { StatBar, PotentialRange } from './Shared';
+import { tacticalRoles, allTraits } from '../constants';
+import { TRAIT_EFFECTS, isWonderKid } from '../rules';
+
+const isBadTrait = (trait) => allTraits.negative.some(t => t.name === trait.name);
 
 export const GoatProfile = ({ goat, isCaptain, onClose }) => {
     if (!goat) return null;
@@ -18,7 +21,7 @@ export const GoatProfile = ({ goat, isCaptain, onClose }) => {
                 <div className="sticky top-0 bg-gray-900/95 p-6 border-b border-gray-700 flex justify-between items-center z-10 backdrop-blur">
                     <div>
                         <h2 className="text-4xl font-black text-green-400 tracking-tight">
-                            {goat.name} {isCaptain && <span className="text-sm bg-yellow-400 text-black px-2 py-1 rounded ml-2 align-middle">© CAPTAIN</span>}
+                            {goat.name} {isCaptain && <span className="text-sm bg-yellow-400 text-black px-2 py-1 rounded ml-2 align-middle">© CAPTAIN</span>}{isWonderKid(goat) && <span className="text-sm bg-purple-500 text-white px-2 py-1 rounded ml-2 align-middle">WONDER KID</span>}
                         </h2>
                         <p className="text-gray-400 font-mono mt-1">Age: {goat.age} | Value: ${goat.value.toLocaleString()} | Quality: <span className="uppercase text-purple-400">{goat.quality}</span></p>
                     </div>
@@ -29,16 +32,17 @@ export const GoatProfile = ({ goat, isCaptain, onClose }) => {
                         <div className="bg-gray-900 p-4 rounded-xl border border-gray-700">
                             <h3 className="font-black uppercase tracking-widest text-xs mb-3 text-green-400">Vitals</h3>
                             <div className="space-y-4">
-                                <div><p className="text-xs text-gray-500 uppercase font-bold mb-1">Condition</p><StatBar value={(goat.condition/100)*50} /></div>
-                                <div><p className="text-xs text-gray-500 uppercase font-bold mb-1">Morale</p><StatBar value={(goat.morale/100)*50} /></div>
+                                <div><p className="text-xs text-gray-500 uppercase font-bold mb-1">Condition</p><StatBar value={(goat.condition/100)*50} label={`${goat.condition}%`} /></div>
+                                <div><p className="text-xs text-gray-500 uppercase font-bold mb-1">Morale</p><StatBar value={(goat.morale/100)*50} label={`${goat.morale}%`} /></div>
+                                <div><p className="text-xs text-gray-500 uppercase font-bold mb-1">Potential (estimate)</p><PotentialRange goat={goat} /></div>
                             </div>
                         </div>
                         <div className="bg-gray-900 p-4 rounded-xl border border-gray-700">
                             <h3 className="font-black uppercase tracking-widest text-xs mb-3 text-green-400">Traits</h3>
                             <div className="space-y-2">
                                 {goat.traits.map(t => (
-                                    <div key={t.name} className="p-3 bg-gray-800 rounded-lg border-l-4 border-green-500">
-                                        <p className="font-bold text-sm">{t.name}</p><p className="text-xs text-gray-400 leading-tight mt-1">{t.desc}</p>
+                                    <div key={t.name} className={`p-3 bg-gray-800 rounded-lg border-l-4 ${isBadTrait(t) ? 'border-red-500' : 'border-green-500'}`}>
+                                        <p className="font-bold text-sm">{t.name}</p><p className="text-xs text-gray-400 leading-tight mt-1">{t.desc}</p>{TRAIT_EFFECTS[t.name] && <p className={`text-xs mt-1 ${isBadTrait(t) ? 'text-red-400' : 'text-green-400'}`}>{TRAIT_EFFECTS[t.name].text}</p>}
                                     </div>
                                 ))}
                             </div>
@@ -53,7 +57,6 @@ export const GoatProfile = ({ goat, isCaptain, onClose }) => {
                                         <div key={a} className="flex items-center space-x-3">
                                             <span className="w-10 text-xs font-mono font-bold text-gray-500">{a}</span>
                                             <div className="flex-grow"><StatBar value={goat.attributes[a]} /></div>
-                                            <span className="text-[10px] text-gray-600 font-bold">({goat.potential[a]})</span>
                                         </div>
                                     ))}
                                 </div>
@@ -72,7 +75,7 @@ export const CaptainSelectorModal = ({ goats, onConfirm }) => {
         <div className="fixed inset-0 bg-black/90 flex justify-center items-center z-50 p-4 backdrop-blur-md">
             <div className="bg-gray-800 border border-gray-700 p-8 rounded-xl shadow-2xl text-center text-white max-w-2xl w-full animate-fade-in-up">
                 <h2 className="text-3xl font-black text-yellow-400 mb-2">Select Your Captain</h2>
-                <p className="text-gray-400 mb-6">Choose a leader for the season. They will receive a permanent +2 attribute boost. If they are sold or poached, you will be without a captain!</p>
+                <p className="text-gray-400 mb-6">Choose a leader for the season. They get a permanent +2 to one attribute, and the whole team performs 3% better when they play. If they are sold or poached, you will be without a captain!</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6 max-h-64 overflow-y-auto pr-2">
                     {goats.map(g => (
                         <div key={g.id} onClick={() => setSelectedId(g.id)} className={`p-4 rounded-lg cursor-pointer border-2 transition ${selectedId === g.id ? 'border-yellow-400 bg-yellow-900/30' : 'border-gray-600 bg-gray-900 hover:border-gray-500'}`}>
@@ -198,7 +201,8 @@ export const CompetitionModal = ({ competition, playerFarm, playerGoats, onStart
                 <div className="text-center mb-6 border-b border-gray-700 pb-4 shrink-0">
                     <h2 className="text-2xl sm:text-3xl font-black text-green-400 uppercase tracking-widest">{competition.details.title}</h2>
                     <p className="text-lg sm:text-xl font-bold text-white mt-1">VS. {competition.details.opponentName}</p>
-                    <p className="mt-2 text-xs text-gray-400">Tested Attributes: <span className="text-yellow-400 font-bold">{competition.details.keyAttributes.join(', ')}</span></p>
+                    <p className="mt-2 text-xs text-gray-400">Fresh, happy goats score higher, and playing costs 11-20% condition.</p>
+                    <p className="mt-1 text-xs text-gray-400">Tested Attributes: <span className="text-yellow-400 font-bold">{competition.details.keyAttributes.join(', ')}</span></p>
                 </div>
 
                 <div className="flex flex-col lg:flex-row gap-6 mb-6 flex-1">
@@ -219,7 +223,7 @@ export const CompetitionModal = ({ competition, playerFarm, playerGoats, onStart
                                                 {isExhausted ? 'UNFIT' : `${g.condition}%`}
                                             </span>
                                         </div>
-                                        <div className="flex space-x-3 text-[10px] text-gray-400">{competition.details.keyAttributes.map(attr => ( <span key={attr}>{attr}: <span className="text-white font-mono">{g.attributes[attr]}</span></span> ))}</div>
+                                        <div className="flex space-x-3 text-[10px] text-gray-400">{competition.details.keyAttributes.map(attr => ( <span key={attr}>{attr}: <span className="text-white font-mono">{g.attributes[attr] ?? g[attr]}</span></span> ))}<span>Morale: <span className="text-white">{g.morale}%</span></span></div>
                                     </div>
                                 );
                             })}
@@ -354,8 +358,8 @@ export const DiceOfDestinyModal = ({ goats, money, onClose, onComplete }) => {
                     <>
                         <p className="text-gray-300 mb-6">Cost to roll: <strong className="text-yellow-400">${cost.toLocaleString()}</strong></p>
                         <div className="mb-6 bg-gray-900 p-4 rounded text-left text-sm text-gray-400 border border-gray-700">
-                            <p className="mb-1"><strong className="text-green-400">Double 1-4:</strong> Target gains 1-4 stats (+1)</p>
-                            <p className="mb-1"><strong className="text-purple-400">Double 5:</strong> Target gains 5 stats (+2)</p>
+                            <p className="mb-1"><strong className="text-green-400">Double 1-4:</strong> Your chosen goat gains +1 to every stat</p>
+                            <p className="mb-1"><strong className="text-purple-400">Double 5:</strong> Your chosen goat gains +2 to every stat</p>
                             <p className="mb-1 text-red-400 font-bold border-t border-gray-700 pt-1 mt-1"><strong className="text-red-500">Double 6:</strong> You lose ALL your money.</p>
                             <p className="mt-2 text-xs italic text-gray-500">Non-doubles result in losing the fee.</p>
                         </div>

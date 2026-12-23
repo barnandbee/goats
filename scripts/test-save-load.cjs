@@ -85,6 +85,24 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   await advance(1);
   check('Old-format save loads and plays', (await header()).includes('Sat Mar 06 2027'));
 
+  // Career from before the economy rework: keeps squad, money and trophies, moves to the new rules
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE'));
+    delete s.rulesVersion; delete s.difficulty; s.difficultyMultiplier = 1.8; s.money = 123456; s.trophyCabinet = [{ season: 1, name: 'Tin Pail', icon: '🏆' }];
+    s.goats.forEach(g => { ['trainingIntensity', 'scoutKnowledge', 'potentialBias', 'weekGains', 'lastWeekGains', 'recovering', 'youth'].forEach(k => delete g[k]); });
+    Object.assign(s.goats[s.goats.length - 1], { quality: 'wonderkid', value: 137280, age: 1 });
+    Object.values(s.leagueTables).flat().forEach(t => { t.quality = 100; }); s.competition = null;
+    localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
+  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
+  await p.waitForTimeout(800);
+  const conv = await p.evaluate(() => ({ before: JSON.parse(localStorage.getItem('GHM_SAVE')), after: JSON.parse(localStorage.getItem('GHM_AUTOSAVE')) }));
+  const kid = conv.after.goats[conv.after.goats.length - 1];
+  check('Old career keeps goats, stats, money and trophies', conv.after.money === 123456 && conv.after.trophyCabinet.length === 1 && conv.after.goats.length === conv.before.goats.length && conv.after.goats.every((g, i) => JSON.stringify(g.attributes) === JSON.stringify(conv.before.goats[i].attributes)));
+  check('Old career moves to the new rules', conv.after.rulesVersion === 2 && conv.after.difficulty === 'steady' && !('difficultyMultiplier' in conv.after) && conv.after.leagueTables[5].every(t => t.quality < 30));
+  check('Old wonder kid is revalued as a youngster', kid.value < 30000 && kid.quality !== 'wonderkid' && kid.youth === true, `$${kid.value}`);
+  for (const scr of ['My Herd', 'Pastures', 'Goat Market', 'Manager Profile', 'Dashboard']) await p.click(`aside button:has-text("${scr}")`);
+  await advance(3);
+  check('Old career plays on after converting', await p.locator('header').count() > 0);
+
   // Save with duplicate team names (older versions could create these): loading must make them unique
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); const lvl = s.farm.leagueLevel;
     s.leagueTables[lvl][3].name = s.leagueTables[lvl][4].name; s.leagueTables[lvl === 1 ? 2 : 1][0].name = s.farm.name;

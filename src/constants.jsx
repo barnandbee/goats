@@ -33,10 +33,14 @@ export const allTraits = {
 export const competitionAttributes = ['AGI', 'STA', 'STR', 'SPD', 'FOR', 'SEL', 'BRV', 'DIS', 'INT'];
 
 export const trainingRegimes = { 
-    resting: { name: "Resting", description: "Recovers condition.", affected: [] }, 
+    balanced: { name: "All-Round", description: "A little of all nine match stats. Slightly slower overall.", affected: ["AGI", "STA", "STR", "SPD", "FOR", "SEL", "BRV", "DIS", "INT"], efficiency: 0.9 },
     rockyOutcrop: { name: "Rocky Outcrop", description: "Improves Agility and Bravery.", affected: ["AGI", "BRV"] }, 
     lushMeadow: { name: "Lush Meadow", description: "Improves Stamina and Foraging.", affected: ["STA", "FOR"] }, 
-    obedienceSchool: { name: "Obedience School", description: "Improves Discipline and Intelligence.", affected: ["DIS", "INT"] } 
+    obedienceSchool: { name: "Obedience School", description: "Improves Discipline and Intelligence.", affected: ["DIS", "INT"] },
+    sprintPaddock: { name: "Tyre & Sprint Paddock", description: "Improves Strength and Speed.", affected: ["STR", "SPD"] },
+    orchard: { name: "The Orchard", description: "Improves Selection and Digestion.", affected: ["SEL", "DIG"] },
+    dairyParlour: { name: "Dairy Parlour", description: "Improves milk and wool, for sponsors and kit sales.", affected: ["MYL", "MQL", "WQL"] },
+    resting: { name: "Resting", description: "Recovers condition quickly. No growth.", affected: [] }
 };
 
 export const majorTournamentsPool = [
@@ -54,18 +58,18 @@ export const managerStyles = [
 ];
 
 export const leagueStructure = [
-    { level: 1, name: "G.O.A.T. Premier League", trophy: "Golden Horn", relegationTrophy: "Wooden Spoon", aiQuality: 100 },
-    { level: 2, name: "Billy the Kit Championship", trophy: "Silver Hoof", relegationTrophy: "Wooden Spoon", aiQuality: 80 },
-    { level: 3, name: "Bleat Soda League One", trophy: "Bronze Bell", relegationTrophy: "Wooden Spoon", aiQuality: 60 },
-    { level: 4, name: "Nanny Goat Nannies' League Two", trophy: "Iron Collar", relegationTrophy: "Wooden Spoon", aiQuality: 40 },
-    { level: 5, name: "Hoof Roofing Conference", trophy: "Tin Pail", relegationTrophy: "Golden Wooden Spoon", aiQuality: 20 }
+    { level: 1, name: "G.O.A.T. Premier League", trophy: "Golden Horn", relegationTrophy: "Wooden Spoon" },
+    { level: 2, name: "Billy the Kit Championship", trophy: "Silver Hoof", relegationTrophy: "Wooden Spoon" },
+    { level: 3, name: "Bleat Soda League One", trophy: "Bronze Bell", relegationTrophy: "Wooden Spoon" },
+    { level: 4, name: "Nanny Goat Nannies' League Two", trophy: "Iron Collar", relegationTrophy: "Wooden Spoon" },
+    { level: 5, name: "Hoof Roofing Conference", trophy: "Tin Pail", relegationTrophy: "Golden Wooden Spoon" }
 ];
 
 export const startingHerds = [
-    { id: 'L1', name: 'Elderflower Meadows', leagueLevel: 1, reputation: '★★★★★', challenge: 'Win the Golden Horn.', perk: 'Elite budget & star goats.', startMoney: 1500000, startFans: 10000, goatQualities: ['world class', 'elite', 'elite', 'excellent', 'excellent', 'very good', 'very good'] },
-    { id: 'L2', name: 'Stonewall Scrubs', leagueLevel: 2, reputation: '★★★★☆', challenge: 'Achieve promotion to the Premier League.', perk: 'Great budget & strong starters.', startMoney: 500000, startFans: 5000, goatQualities: ['excellent', 'very good', 'very good', 'good', 'good', 'decent', 'decent'] },
-    { id: 'L3', name: 'Whispering Pines', leagueLevel: 3, reputation: '★★★☆☆', challenge: 'Build a solid foundation.', perk: 'Average budget & balanced mix.', startMoney: 150000, startFans: 2000, goatQualities: ['good', 'decent', 'decent', 'average', 'average', 'okay', 'okay'] },
-    { id: 'L4', name: 'Rusty Gate Farm', leagueLevel: 4, reputation: '★★☆☆☆', challenge: 'Survive and develop youth.', perk: 'Poor budget & scrappy youth.', startMoney: 50000, startFans: 500, goatQualities: ['average', 'okay', 'okay', 'poor', 'poor', 'very poor', 'very poor'] },
+    { id: 'L1', name: 'Elderflower Meadows', leagueLevel: 1, reputation: '★★★★★', challenge: 'Win the Golden Horn.', perk: 'Elite budget & strong goats.', startMoney: 800000, startFans: 10000, goatQualities: ['elite', 'elite', 'elite', 'excellent', 'excellent', 'very good', 'good'] },
+    { id: 'L2', name: 'Stonewall Scrubs', leagueLevel: 2, reputation: '★★★★☆', challenge: 'Achieve promotion to the Premier League.', perk: 'Great budget & strong starters.', startMoney: 200000, startFans: 5000, goatQualities: ['excellent', 'very good', 'very good', 'good', 'good', 'decent', 'decent'] },
+    { id: 'L3', name: 'Whispering Pines', leagueLevel: 3, reputation: '★★★☆☆', challenge: 'Build a solid foundation.', perk: 'Average budget & balanced mix.', startMoney: 50000, startFans: 2000, goatQualities: ['good', 'decent', 'decent', 'average', 'average', 'okay', 'okay'] },
+    { id: 'L4', name: 'Rusty Gate Farm', leagueLevel: 4, reputation: '★★☆☆☆', challenge: 'Survive and develop youth.', perk: 'Poor budget & scrappy youth.', startMoney: 15000, startFans: 500, goatQualities: ['average', 'okay', 'okay', 'poor', 'poor', 'very poor', 'very poor'] },
     { id: 'L5', name: 'GH Muddy Puddle', leagueLevel: 5, reputation: '★☆☆☆☆', challenge: 'Escape the Golden Wooden Spoon.', perk: 'Zero budget & terrible goats.', startMoney: 5000, startFans: 50, goatQualities: ['poor', 'very poor', 'very poor', 'very poor', 'very poor', 'very poor', 'very poor'] }
 ];
 

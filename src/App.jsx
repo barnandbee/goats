@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DollarSign, Moon, Home, Shield, Users, Sun, Megaphone, ShoppingCart, Trophy, Save, Upload, FilePlus2, Info } from 'lucide-react';
 
-import { advanceDay, startCompetition, processEndOfSeason, generateMarketGoats } from './engine';
-import { createGoat, getUniqueId, generateStat, resolveGoatName, checkGlobalAchievements, recalculateValue, createWonderKid, applyTeamRename, isTeamNameTaken } from './utils';
-import { majorTournamentsPool, rivalHerdNames, europeanTeams, leagueStructure } from './constants';
+import { advanceDay, startCompetition, generateOpponentRoster } from './engine';
+import { createNewGame, startNextSeason, appointCaptain } from './career';
+import { getUniqueId, resolveGoatName, checkGlobalAchievements, recalculateValue, applyTeamRename, isTeamNameTaken } from './utils';
+import { LEAGUE_QUALITY, quickSalePrice } from './rules';
 
 import { Notification } from './components/Shared';
 import { writeSave, readSave, SAVE_KEY, AUTOSAVE_KEY } from './save';
@@ -95,55 +96,7 @@ export default function App() {
     }, []);
     
     const handleStartGame = (profile) => {
-        let initialGoats = []; let money = profile.herd.startMoney;
-        profile.herd.goatQualities.forEach(q => initialGoats.push(createGoat(q, profile.style.id)));
-        initialGoats.push(createWonderKid(1));
-        
-        let herderName = profile.name; let kitCol = profile.kitColor; let fName = profile.herd.name; let tro = [];
-
-        if (herderName.toLowerCase() === 'turnip scart') { kitCol = '#808080'; fName = 'Turnipville, Nebraska'; tro.push({ season: 1, name: 'Better Than A Carrot', icon: '🥕' }); }
-
-        const startDate = new Date(Date.UTC(2027, 2, 1, 12, 0, 0));
-        const pickedComps = [...majorTournamentsPool].sort(() => 0.5 - Math.random()).slice(0, 2).map(c => { const d = new Date(startDate); d.setUTCDate(d.getUTCDate() + generateStat(10, 50)); return { ...c, date: d.toISOString() }; });
-
-        let allLeagueTables = {}; let rivalIndex = 0; let cupTeams = [];
-        const rivalNamePool = rivalHerdNames.filter(n => n.toLowerCase() !== fName.toLowerCase());
-        for (let level = 1; level <= 5; level++) {
-            let teams = []; const aiQuality = leagueStructure.find(l => l.level === level).aiQuality;
-            if (level === profile.herd.leagueLevel) teams.push({ id: getUniqueId(), name: fName, P:0, W:0, D:0, L:0, PF:0, PA:0, Pts:0, opponentsPlayed: [], quality: aiQuality });
-            while (teams.length < 8) { teams.push({ id: getUniqueId(), name: rivalNamePool[rivalIndex] || `Rival Herd ${rivalIndex + 1}`, P:0, W:0, D:0, L:0, PF:0, PA:0, Pts:0, opponentsPlayed: [], quality: aiQuality }); rivalIndex++; }
-            allLeagueTables[level] = teams;
-            if (level <= 4) cupTeams = cupTeams.concat(teams.map(t => t.name));
-        }
-
-        cupTeams.sort(() => 0.5 - Math.random());
-        const initialCupBracket = [];
-        for(let i=0; i < cupTeams.length; i+=2) initialCupBracket.push([cupTeams[i], cupTeams[i+1]]);
-        
-        const isPlayerInCup = profile.herd.leagueLevel <= 4;
-        const playerCupMatch = isPlayerInCup ? initialCupBracket.find(m => m.includes(fName)) : null;
-        let cupNextOpp = null; let cupNextDate = null;
-        if (isPlayerInCup && playerCupMatch) {
-            cupNextOpp = playerCupMatch[0] === fName ? playerCupMatch[1] : playerCupMatch[0];
-            const cDate = new Date(startDate); cDate.setUTCDate(cDate.getUTCDate() + (3 - cDate.getUTCDay()) % 7 + 7); 
-            cupNextDate = cDate;
-        }
-
-        const initialState = { 
-            needsFormationSelection: true, needsCaptainSelection: true, needsWorldCupSetup: false, seasonSummaryData: null, rivalOffer: null, sponsorshipOffer: null, activeSponsor: null,
-            herder: { name: herderName, style: profile.style, stats: { level: 1, xp: 0, nextLevelXp: 100, tacticalNous: 5, motivation: 5, scouting: 5 } }, 
-            farm: { name: fName, reputation: profile.herd.reputation, kitColor: kitCol, formation: null, captainId: null, inventory: { farmingTools: 0 }, buildings: { trainingPitch: 1, stadium: 1, shop: 1, kitStore: 1, medicalCentre: 1, youthAcademy: 1 }, leagueLevel: profile.herd.leagueLevel }, 
-            following: { fans: profile.herd.startFans },
-            goats: initialGoats, assistantHerders: [], marketGoats: generateMarketGoats(profile.herd.leagueLevel), money: money, date: startDate, competition: null, news: [{message: `Welcome to ${fName}! Get settled in.`, type: 'good'}], scheduledCompetitions: pickedComps, 
-            league: { seasonNumber: 1, status: 'active', seasonDay: 0, offSeasonEndDate: null, qualifiedForChampionsBleat: false, goatsUsedThisSeason: [], hasRolledDiceThisSeason: false }, 
-            leagueTables: allLeagueTables, 
-            record: { wins: 0, losses: 0, draws: 0, totalMatches: 0, biggestWinMargin: 0, biggestLossMargin: 0, currentWinStreak: 0, longestWinStreak: 0, currentLossStreak: 0, longestLossStreak: 0, goatAppearances: {}, managerAwards: {}, turnipSquaredAchieved: false }, 
-            trophyCabinet: tro, matchHistory: [], managerHistory: [], 
-            championsBleat: {isQualified: false, isActive: false, currentRound: null, bracket: [], nextMatchDate: null, nextOpponent: null},
-            nationalCup: { isActive: isPlayerInCup, currentRound: 'Round of 32', bracket: initialCupBracket, nextMatchDate: cupNextDate, nextOpponent: cupNextOpp },
-            worldCup: { isActive: false, playerCountry: null, playerSquadIds: [], stage: 'group', currentRound: null, groups: null, bracket: null, nextMatchDate: null, nextOpponent: null }
-        };
-        setGameState(checkGlobalAchievements(initialState));
+        setGameState(checkGlobalAchievements(createNewGame(profile)));
     };
 
     const handleSaveGame = () => {
@@ -227,24 +180,24 @@ export default function App() {
 
     const render = () => {
         switch (currentScreen) {
-            case 'manager': return <ManagerProfileScreen herder={gameState.herder} farm={gameState.farm} farmMoney={gameState.money} league={gameState.league} record={gameState.record} trophies={gameState.trophyCabinet} historyArr={gameState.managerHistory} onRenameTeam={(newName) => { if (isTeamNameTaken(gameState, newName)) { showNotification(`${newName} is already the name of another team`, 'error'); return; } setGameState(p => applyTeamRename(p, newName)); }} onRenameManager={(newName) => setGameState(p => ({...p, herder: {...p.herder, name: newName}}))} onOpenDiceModal={() => setShowDiceModal(true)} />;
+            case 'manager': return <ManagerProfileScreen herder={gameState.herder} difficulty={gameState.difficulty} farm={gameState.farm} farmMoney={gameState.money} league={gameState.league} record={gameState.record} trophies={gameState.trophyCabinet} historyArr={gameState.managerHistory} onRenameTeam={(newName) => { if (isTeamNameTaken(gameState, newName)) { showNotification(`${newName} is already the name of another team`, 'error'); return; } setGameState(p => applyTeamRename(p, newName)); }} onRenameManager={(newName) => setGameState(p => ({...p, herder: {...p.herder, name: newName}}))} onOpenDiceModal={() => setShowDiceModal(true)} />;
             case 'following': return <FollowingScreen following={gameState.following} farmBuildings={gameState.farm.buildings} money={gameState.money} onUpgradeBuilding={(id, cost) => setGameState(p => checkGlobalAchievements({...p, money: Math.max(0, p.money - cost), farm: {...p.farm, buildings: {...p.farm.buildings, [id]: (p.farm.buildings[id] || 1) + 1}}}))} />;
-            case 'herd': return <HerdList goats={gameState.goats} captainId={gameState.farm.captainId} onSelectGoat={setSelectedGoat} onSellGoat={(g)=>setGameState(p=>checkGlobalAchievements({...p, money: p.money+g.value, goats: p.goats.filter(x=>x.id!==g.id)}))} />;
-            case 'market': return <GoatMarketScreen marketGoats={gameState.marketGoats || []} money={gameState.money} onSelectGoat={setSelectedGoat} onBuyGoat={(g, isRival)=>{
+            case 'herd': return <HerdList goats={gameState.goats} captainId={gameState.farm.captainId} onSelectGoat={setSelectedGoat} onSellGoat={(g)=>setGameState(p=>checkGlobalAchievements({...p, money: p.money+quickSalePrice(g), goats: p.goats.filter(x=>x.id!==g.id)}))} />;
+            case 'market': return <GoatMarketScreen marketGoats={gameState.marketGoats || []} leagueLevel={gameState.farm.leagueLevel} money={gameState.money} onSelectGoat={setSelectedGoat} onBuyGoat={(g)=>{
                 setGameState(p=>{
                     const cost = g.value || 0; const uniqueId = Date.now().toString(36) + Math.random().toString(36).substr(2);
-                    const newGoat = { ...g, name: resolveGoatName(g.name, p.goats), id: uniqueId };
-                    const fanBoost = newGoat.value > 10000 ? Math.floor(Math.random() * 101) + 50 : 0;
+                    const newGoat = { ...g, value: recalculateValue(g), name: resolveGoatName(g.name, p.goats), id: uniqueId };
+                    const fanBoost = cost > 10000 ? Math.floor(Math.random() * 101) + 50 : 0;
                     let newRecord = { ...p.record, managerAwards: { ...(p.record?.managerAwards || {}) } };
                     let newsArr = [...(p.news || [])];
                     if (!newRecord.managerAwards['You Have Bought Yourself A Goat']) { newRecord.managerAwards['You Have Bought Yourself A Goat'] = 1; newsArr.unshift({ message: `🏆 'You Have Bought Yourself A Goat' Award unlocked! Welcome to the market.`, type: 'good' }); }
                     return checkGlobalAchievements({ ...p, money: Math.max(0, p.money - cost), goats: [...(p.goats || []), newGoat], following: { fans: (p.following?.fans || 0) + fanBoost }, marketGoats: (p.marketGoats || []).filter(mg => mg.id !== g.id), record: newRecord, news: newsArr });
                 })
             }} />;
-            case 'pastures': return <PastureManagementScreen goats={gameState.goats} assistantHerders={gameState.assistantHerders || []} farmInventory={gameState.farm.inventory} onUseTool={handleUseTool} onUpdateTraining={(id,f)=>setGameState(p=>({...p, goats: p.goats.map(g=>g.id===id?{...g, trainingFocus:f}:g)}))} onUpdateAllTraining={(f)=>setGameState(p=>({...p, goats: p.goats.map(g=> (g.condition >= 40 || f === 'resting') ? {...g, trainingFocus:f} : g)}))} />;
-            case 'competitions': return <CompetitionsScreen {...gameState} leagueTable={gameState.leagueTables[gameState.farm.leagueLevel]} playerFarmName={gameState.farm.name} playerLeagueLevel={gameState.farm.leagueLevel} onActivateCompetition={(c)=>setGameState(p=>({...p, competition: { id: 'exhibition', isActive: true, stage: 'select', prize: 0, details: { title: c.name, opponentName: `${c.name} All-Stars`, opponentQuality: Math.min(95, 100 - (p.farm.leagueLevel * 15)), requiredGoats: c.details?.requiredGoats || 3, keyAttributes: c.details?.keyAttributes || ['AGI', 'STA', 'FOR'] } }}))} currentDate={gameState.date} />;
+            case 'pastures': return <PastureManagementScreen goats={gameState.goats} assistantHerders={gameState.assistantHerders || []} farmInventory={gameState.farm.inventory} onUseTool={handleUseTool} onUpdateTraining={(id,changes)=>setGameState(p=>({...p, goats: p.goats.map(g=>g.id===id?{...g, ...changes}:g)}))} onUpdateAllTraining={(changes)=>setGameState(p=>({...p, goats: p.goats.map(g=>({...g, ...changes}))}))} />;
+            case 'competitions': return <CompetitionsScreen {...gameState} leagueTable={gameState.leagueTables[gameState.farm.leagueLevel]} playerFarmName={gameState.farm.name} playerLeagueLevel={gameState.farm.leagueLevel} onActivateCompetition={(c)=>setGameState(p=>({...p, competition: { id: 'exhibition', isActive: true, stage: 'select', prize: 0, details: { title: c.name, opponentName: `${c.name} All-Stars`, opponentQuality: LEAGUE_QUALITY[p.farm.leagueLevel], opponentRoster: generateOpponentRoster(LEAGUE_QUALITY[p.farm.leagueLevel], c.details?.requiredGoats || 3), requiredGoats: c.details?.requiredGoats || 3, keyAttributes: c.details?.keyAttributes || ['AGI', 'STA', 'FOR'] } }}))} currentDate={gameState.date} />;
             case 'about': return <AboutScreen record={gameState.record} />;
-            default: return <Dashboard {...gameState} leagueTable={gameState.leagueTables[gameState.farm.leagueLevel]} trophies={gameState.trophyCabinet} difficultyMultiplier={gameState.difficultyMultiplier || 1.0} setDifficultyMultiplier={(val) => setGameState(p => ({...p, difficultyMultiplier: val}))} activeSponsor={gameState.activeSponsor} competition={gameState.competition} onResumeMatch={() => setGameState(p => ({...p, competition: {...p.competition, isActive: true}}))} />;
+            default: return <Dashboard {...gameState} leagueTable={gameState.leagueTables[gameState.farm.leagueLevel]} trophies={gameState.trophyCabinet} activeSponsor={gameState.activeSponsor} competition={gameState.competition} onResumeMatch={() => setGameState(p => ({...p, competition: {...p.competition, isActive: true}}))} />;
         }
     };
 
@@ -264,42 +217,14 @@ export default function App() {
             {!gameState.competition && gameState.needsFormationSelection && <FormationSelectorModal onConfirm={(formation)=>setGameState(p=>({...p, farm: {...p.farm, formation}, needsFormationSelection: false}))} />}
             {!gameState.competition && !gameState.needsFormationSelection && gameState.needsCaptainSelection && gameState.goats.length > 0 && (
                 <CaptainSelectorModal goats={gameState.goats} onConfirm={(id) => {
-                    setGameState(p => {
-                        const targetGoat = p.goats.find(g => g.id === id); const attrs = Object.keys(targetGoat.attributes); const randomAttr = attrs[Math.floor(Math.random() * attrs.length)];
-                        const newGoats = p.goats.map(g => { if (g.id === id) { const updatedGoat = { ...g, attributes: { ...g.attributes, [randomAttr]: g.attributes[randomAttr] + 2 } }; updatedGoat.potential[randomAttr] = Math.max(updatedGoat.potential[randomAttr], updatedGoat.attributes[randomAttr]); updatedGoat.value = recalculateValue(updatedGoat); return updatedGoat; } return g; });
-                        return { ...p, needsCaptainSelection: false, farm: { ...p.farm, captainId: id }, goats: newGoats, news: [{ message: `${targetGoat.name} named Captain! +2 to ${randomAttr}.`, type: 'good' }, ...p.news] };
-                    });
+                    setGameState(p => appointCaptain(p, id));
                 }} />
             )}
 
             {!gameState.competition && !gameState.needsCaptainSelection && !gameState.needsWorldCupSetup && gameState.seasonSummaryData && (
                 <SeasonSummaryModal data={gameState.seasonSummaryData} onContinue={() => {
                     setGameState(p => {
-                        const nextState = processEndOfSeason(p);
-                        const startDate = new Date(nextState.date);
-                        
-                        nextState.scheduledCompetitions = [...majorTournamentsPool].sort(() => 0.5 - Math.random()).slice(0, 2).map(c => { const d = new Date(startDate); d.setUTCDate(d.getUTCDate() + generateStat(10, 50)); return { ...c, date: d.toISOString() }; });
-
-                        if(nextState.league.qualifiedForChampionsBleat) {
-                            nextState.championsBleat.isQualified = true; nextState.championsBleat.isActive = true; nextState.championsBleat.currentRound = 'Last 16';
-                            const allTeams = [nextState.farm.name, ...[...europeanTeams].sort(() => 0.5 - Math.random()).slice(0, 15)];
-                            const bracket = []; for(let i = 0; i < allTeams.length; i+=2) bracket.push([allTeams[i], allTeams[i+1]]);
-                            nextState.championsBleat.bracket = bracket;
-                            const playerMatch = bracket.find(m => m.includes(nextState.farm.name));
-                            nextState.championsBleat.nextOpponent = playerMatch[0] === nextState.farm.name ? playerMatch[1] : playerMatch[0];
-                            const mDate = new Date(startDate); 
-                            mDate.setUTCDate(mDate.getUTCDate() + (9 - mDate.getUTCDay()) % 7 + 7);
-                            nextState.championsBleat.nextMatchDate = mDate;
-                            nextState.news.unshift({ message: `Qualified for Champions Bleat! Next vs ${nextState.championsBleat.nextOpponent}.`, type: 'good' });
-                        }
-                        nextState.league.qualifiedForChampionsBleat = false;
-                        
-                        // WORLD CUP TRIGGER (End of Season 4, 8, 12, etc.)
-                        if (nextState.league.seasonNumber % 4 === 1 && nextState.league.seasonNumber > 1) {
-                            nextState.needsWorldCupSetup = true;
-                        }
-                        
-                        return checkGlobalAchievements(nextState);
+                        return checkGlobalAchievements(startNextSeason(p));
                     });
                 }} />
             )}
