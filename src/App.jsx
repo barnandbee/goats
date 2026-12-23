@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 
 import { beginMatch, playRound, endRound, planSwap } from './match';
 import { startCompetition, generateOpponentRoster } from './engine';
-import { createNewGame, startNextSeason, appointCaptain } from './career';
+import { createNewGame, startNextSeason, appointCaptain, changeKit, changePortrait } from './career';
 import { checkGlobalAchievements, recalculateValue, applyTeamRename, isTeamNameTaken } from './utils';
 import { LEAGUE_QUALITY, quickSalePrice } from './rules';
 import { acceptOffer, askForMore, book, declineOffer, findListing, placeBid, quickSell, sendScout, setForSale } from './transfers';
@@ -247,7 +247,7 @@ export default function App() {
     const page = screen === 'herd' ? <HerdScreen state={gameState} tab={herdTab} setTab={setHerdTab} onSelectGoat={openGoat} onBid={openBid} onSendScout={(id) => update(p => sendScout(p, id))} onNextDay={handleNextDay} canPlayDay={!isMatchPending(gameState)} />
         : screen === 'training' ? <TrainingScreen state={gameState} onSelectGoat={openGoat} onUpdate={handleTraining} onUpdateAll={(changes) => handleTraining(null, changes)} onUseTool={handleUseTool} />
         : screen === 'matches' ? <MatchesScreen state={gameState} onEnterExhibition={handleExhibition} />
-        : screen === 'club' ? <ClubScreen state={gameState} tab={clubTab} setTab={setClubTab} onUpgrade={handleUpgrade} onSave={handleSaveGame} onLoad={() => handleLoadGame(SAVE_KEY)} onNew={handleNewGame} onRenameTeam={handleRenameTeam} onRenameManager={(name) => setGameState(p => ({ ...p, herder: { ...p.herder, name } }))} onOpenDice={() => setShowDice(true)} />
+        : screen === 'club' ? <ClubScreen state={gameState} tab={clubTab} setTab={setClubTab} onUpgrade={handleUpgrade} onSave={handleSaveGame} onLoad={() => handleLoadGame(SAVE_KEY)} onNew={handleNewGame} onRenameTeam={handleRenameTeam} onRenameManager={(name) => setGameState(p => ({ ...p, herder: { ...p.herder, name } }))} onChangePortrait={(id) => setGameState(p => changePortrait(p, id))} onChangeKit={(hex) => update(p => changeKit(p, hex))} onOpenDice={() => setShowDice(true)} />
         : <Home state={gameState} wide={wide} stopNote={stopNote} onOpen={open} onSelectGoat={openGoat} onEnterExhibition={handleExhibition} />;
     const backTo = { home: 'home', herd: herdTab === 'market' ? 'market' : 'herd', training: 'training' }[screen] || 'herd';
 

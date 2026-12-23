@@ -22,7 +22,8 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 
 - Phone first: bottom menu with Continue above it, cards instead of tables. From 1024px (`useIsWide`) there is a top menu and side-by-side panels.
 - Serious design, silly words: jokes belong in news, results and empty states. No emoji in the interface (`newsText` strips them from news); use the pixel art.
-- Colours are Tailwind names in `tailwind.config.js` (`ground`, `panel`, `line`, `ink`, `mute`, `deep`). `kit` is the club's kit colour and the only accent. Text on `kit` is `deep`.
+- Colours are Tailwind names in `tailwind.config.js` (`ground`, `panel`, `line`, `ink`, `mute`, `deep`). `kit` is the club's kit colour and the main accent. Text on `kit` is `deep`.
+- Abilities and stats out of 50 use the pastels in `STAT_BANDS` (`src/format.js`): coral, peach, yellow, lime, green, then purple from 50. Each step is about the standard of the next league. Growth bars stay white and kit colour, because kit colour there means potential.
 - Text is Archivo. `.title` and `.figure` use the pixel font Jersey 10, which looks small for its size, so keep it at 24px or more. Use `nameSize` for big team and goat names so long words fit a phone.
 - Tap targets are at least 44px and text at least 13px.
 
@@ -31,6 +32,7 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 - Everything is drawn in code. `src/art/pixels.js` is the small canvas (shapes, automatic shading and outline).
 - Icons are 24x24 PNGs in `src/assets/icons`, written by `node scripts/make-icons.mjs`. Change the drawing in that script and run it again; don't edit the PNGs. A new award or trophy needs an `award-...` or `trophy-...` drawing there, named after it; without one it falls back to a cup.
 - `src/art/goat.js` draws goat portraits in the browser. `lookOf(goat)` works the face out from fixed facts about the goat, so nothing extra is saved. Kids and old goats look their age, and some traits and names show. Matches store the `look` code so reports keep the right faces.
+- `src/art/manager.js` draws the manager's picture (`PORTRAITS`, saved as `herder.portrait`). `ManagerFace` shows it.
 - `src/art/badge.js` draws club badges from the club's name; the player's own badge uses the kit colour.
 - `src/components/Art.jsx` has `Icon`, `Face`, `Badge`, `Pundit` and `PageTitle`. Show art at 24, 48 or 72px (icons, badges) and 32, 48, 64 or 96px (faces).
 
@@ -48,6 +50,12 @@ Players' existing saves live in their browsers, so changes must stay compatible 
 `rulesVersion` marks which balance rules a save uses. `upgradeRules` in `src/save.js` converts careers from before the economy rework (no `rulesVersion`) to the current rules, keeping squad, money and trophies.
 
 The game as it was before the economy and UI overhaul is kept on the `version-spare` branch. Don't change that branch.
+
+## Things that unlock
+
+Under Club > Manager, "Make it yours": the manager's picture and kit colour after five finished seasons (`canRestyle` in `src/career.js`), the club's name after 100 matches, the manager's name after 100 wins. A career from before pictures existed has no `herder.portrait`: it shows the goat, and the player may choose once straight away.
+
+Awards are listed in `src/awards.js` and are secret until earned. A new one needs a description there, a drawing in `scripts/make-icons.mjs`, and code that adds it to `record.managerAwards`.
 
 ## Transfers and money
 

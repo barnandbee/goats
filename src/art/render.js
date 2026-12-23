@@ -2,6 +2,7 @@
 import { createContext } from 'react';
 import { drawGoat, drawNan, drawClive, lookOf } from './goat';
 import { drawBadge } from './badge';
+import { drawManager } from './manager';
 
 // The player's kit colour, for the collars of their goats
 export const KitContext = createContext('#34D399');
@@ -25,4 +26,5 @@ const imageOf = (key, draw) => {
 };
 export const faceUrl = (goat, kit) => { const look = goat.look || lookOf(goat); return imageOf(`${look}${kit}`, () => drawGoat(look, kit)); };
 export const badgeUrl = (name, kit) => imageOf(`${name}|${kit || ''}`, () => drawBadge(name, kit));
+export const managerUrl = (id, kit) => imageOf(`manager-${id}${kit}`, () => drawManager(id, kit));
 export const pundits = { Nan: () => imageOf('Nan', drawNan), Clive: () => imageOf('Clive', drawClive) };

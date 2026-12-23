@@ -2,10 +2,11 @@
 const read = (p, key = 'GHM_AUTOSAVE') => p.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
 const settle = (p) => p.waitForTimeout(700); // autosave runs half a second after a change
 
-const beginCareer = async (p, { name = 'Tester', club = 0, style = 0, difficulty } = {}) => {
+const beginCareer = async (p, { name = 'Tester', club = 0, style = 0, difficulty, portrait } = {}) => {
   await p.fill('[data-name]', name);
   await p.locator('[data-choose="style"] button').nth(style).click();
   await p.locator(`[data-choose="club"] button:has([data-club="L${club + 1}"])`).click();
+  if (portrait) await p.click(`[data-portrait="${portrait}"]`);
   if (difficulty) await p.click(`[data-choose="difficulty"] button:has-text("${difficulty}")`);
   await p.click('button[type=submit]');
 };

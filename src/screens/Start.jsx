@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Button } from '../components/Shared';
-import { Badge } from '../components/Art';
+import { Badge, ManagerFace } from '../components/Art';
+import { KitPicker, PortraitPicker } from '../components/Pickers';
 import { startingHerds, managerStyles } from '../constants';
 import { DIFFICULTIES } from '../rules';
 import { getSaveSummary, SAVE_KEY, AUTOSAVE_KEY } from '../save';
 import { kitRgb, longDate, money } from '../format';
-
-const KITS = [['#34D399', 'Mint'], ['#3B82F6', 'Blue'], ['#EF4444', 'Red'], ['#F59E0B', 'Amber'], ['#8B5CF6', 'Purple'], ['#EC4899', 'Pink'], ['#F97316', 'Orange'], ['#14B8A6', 'Teal']];
 
 const Group = ({ title, note, name, children }) => <fieldset data-choose={name}><legend className="heading pb-2">{title} {note && <span className="text-sm text-mute font-medium">{note}</span>}</legend>{children}</fieldset>;
 const Choice = ({ on, onPick, children }) => <button type="button" aria-pressed={on} onClick={onPick} className="choice">{children}</button>;
@@ -18,6 +17,7 @@ export const StartScreen = ({ onStartGame, onLoadGame }) => {
     const [style, setStyle] = useState(null);
     const [herd, setHerd] = useState(null);
     const [kitColor, setKitColor] = useState('#34D399');
+    const [portrait, setPortrait] = useState('goat');
     const [difficulty, setDifficulty] = useState('steady');
     const saves = [{ save: autosave, label: 'Where you left off', button: 'Continue', key: AUTOSAVE_KEY }, { save: manualSave, label: 'Your own save', button: 'Load', key: SAVE_KEY }].filter(r => r.save);
     const missing = [!name.trim() && 'your name', !style && 'a style', !herd && 'a club'].filter(Boolean);
@@ -30,16 +30,17 @@ export const StartScreen = ({ onStartGame, onLoadGame }) => {
             <div className="max-w-5xl mx-auto px-4 pb-10 space-y-7">
                 {saves.map((row, i) => (
                     <div key={row.key} data-save-slot={row.key} className={`rounded-md p-4 flex justify-between items-center gap-4 !mt-3 ${i === 0 ? 'bg-kit text-deep' : 'bg-panel'}`}>
-                        <Badge name={row.save.farmName} size={48} /><div className="flex-1"><p className="text-sm font-semibold">{row.label}</p><p className="text-lg font-extrabold leading-tight">{row.save.farmName}</p><p className="text-sm">Season {row.save.season}, {longDate(row.save.date)}</p></div>
+                        <ManagerFace portrait={row.save.portrait} kit={row.save.kitColor} size={48} /><div className="flex-1"><p className="text-sm font-semibold">{row.label}</p><p className="text-lg font-extrabold leading-tight">{row.save.farmName}</p><p className="text-sm">Season {row.save.season}, {longDate(row.save.date)}</p></div>
                         <Button kind="main" onClick={() => onLoadGame(row.key)}>{row.button}</Button>
                     </div>
                 ))}
-                <form className="space-y-7" onSubmit={(e) => { e.preventDefault(); onStartGame({ name: name.trim(), style: managerStyles.find(s => s.id === style), herd: startingHerds.find(h => h.id === herd), kitColor, difficulty }); }}>
+                <form className="space-y-7" onSubmit={(e) => { e.preventDefault(); onStartGame({ name: name.trim(), style: managerStyles.find(s => s.id === style), herd: startingHerds.find(h => h.id === herd), kitColor, portrait, difficulty }); }}>
                     <h2 className="title text-[40px] pt-2">New career</h2>
                     <div className="grid gap-7 lg:grid-cols-2">
                         <label className="block"><span className="heading block pb-2">Your name</span><input type="text" value={name} onChange={e => setName(e.target.value)} className="field" autoComplete="off" required data-name /></label>
-                        <Group title="Kit colour" name="kit"><div className="grid grid-cols-8 gap-1.5">{KITS.map(([hex, label]) => <button key={hex} type="button" aria-label={label} aria-pressed={kitColor === hex} onClick={() => setKitColor(hex)} className={`h-11 rounded-md border-[3px] ${kitColor === hex ? 'border-ink' : 'border-transparent'}`} style={{ backgroundColor: hex }} />)}</div></Group>
+                        <Group title="Kit colour" name="kit"><KitPicker value={kitColor} onPick={setKitColor} /></Group>
                     </div>
+                    <Group title="Your picture" note="you can change it after five seasons" name="portrait"><PortraitPicker value={portrait} kit={kitColor} onPick={setPortrait} /></Group>
                     <Group title="Management style" name="style"><div className="grid gap-2 sm:grid-cols-3">{managerStyles.map(s => <Choice key={s.id} on={style === s.id} onPick={() => setStyle(s.id)}><strong className="block text-base">{s.name}</strong><span className="text-sm text-mute">{s.desc} {s.bonus}</span></Choice>)}</div></Group>
                     <Group title="Difficulty" note="fixed for the whole career" name="difficulty"><div className="grid gap-2 sm:grid-cols-3">{Object.values(DIFFICULTIES).map(d => <Choice key={d.id} on={difficulty === d.id} onPick={() => setDifficulty(d.id)}><strong className="block text-base">{d.name}</strong><span className="text-sm text-mute">{d.desc}</span></Choice>)}</div></Group>
                     <Group title="Club" name="club"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{[...startingHerds].reverse().map(h => (

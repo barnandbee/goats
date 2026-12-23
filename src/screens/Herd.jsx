@@ -6,7 +6,7 @@ import { asked, getInterest, getWindow, isNewSigning } from '../transfers';
 import { NO_CLUB } from '../art/render';
 import { getAbility, getDifficulty, getPotentialRange, nicePrice, quickSalePrice, tripCost, wageOf, FULL_KNOWLEDGE, INTENSITIES, MATCH_STATS, PRODUCTION_STATS, SELLERS, TRAIT_EFFECTS, TRIPS } from '../rules';
 import { trainingRegimes } from '../constants';
-import { money, describeGains, plural, nameSize, shortDate, STAT_NAMES, potentialText } from '../format';
+import { money, describeGains, plural, nameSize, shortDate, statColour, STAT_BANDS, STAT_NAMES, potentialText } from '../format';
 
 const SORTS = [
     { id: 'ability', name: 'Ability', by: getAbility }, { id: 'potential', name: 'Potential', by: g => { const r = getPotentialRange(g); return r.low + r.high; } },
@@ -107,15 +107,22 @@ const StatWheel = ({ goat }) => {
     const wedge = (v, i) => { const r = reach(v); const a = i * 40 + 2; const b = i * 40 + 38; return `M${point(inner, a)}L${point(r, a)}A${r} ${r} 0 0 1 ${point(r, b)}L${point(inner, b)}A${inner} ${inner} 0 0 0 ${point(inner, a)}z`; };
     return (
         <svg viewBox="0 0 390 280" className="w-full max-w-[460px] mx-auto block" role="img" aria-label={`Match stats out of 50: ${MATCH_STATS.map(k => `${STAT_NAMES[k]} ${goat.attributes[k]}`).join(', ')}`} data-stat-wheel>
-            {MATCH_STATS.map((k, i) => <g key={k}><path d={wedge(50, i)} fill="#1f221f" /><path d={wedge(goat.attributes[k], i)} fill="#f2f3ed" /></g>)}
-            <circle cx={cx} cy={cy} r={reach(ability)} fill="none" stroke="rgb(var(--kit))" strokeWidth="2" strokeDasharray="3 3" />
+            {MATCH_STATS.map((k, i) => <g key={k}><path d={wedge(50, i)} fill="#1f221f" /><path d={wedge(goat.attributes[k], i)} fill={statColour(goat.attributes[k])} /></g>)}
+            <circle cx={cx} cy={cy} r={reach(ability)} fill="none" stroke="#101210" strokeWidth="4" /><circle cx={cx} cy={cy} r={reach(ability)} fill="none" stroke="#fff" strokeWidth="1.5" strokeDasharray="4 3" />
             {MATCH_STATS.map((k, i) => {
                 const a = (i * 40 + 20) * Math.PI / 180; const x = cx + (outer + 13) * Math.sin(a); const y = cy - (outer + 13) * Math.cos(a);
-                return <text key={k} x={x} y={y + (y < cy - 60 ? 0 : y > cy + 60 ? 12 : 5)} textAnchor={Math.abs(Math.sin(a)) < 0.36 ? 'middle' : Math.sin(a) > 0 ? 'start' : 'end'} fontSize="13" fill="#abb1a6">{STAT_NAMES[k]} <tspan fill="#f2f3ed" fontWeight="800">{goat.attributes[k]}</tspan></text>;
+                return <text key={k} x={x} y={y + (y < cy - 60 ? 0 : y > cy + 60 ? 12 : 5)} textAnchor={Math.abs(Math.sin(a)) < 0.36 ? 'middle' : Math.sin(a) > 0 ? 'start' : 'end'} fontSize="13" fill="#abb1a6">{STAT_NAMES[k]} <tspan fill={statColour(goat.attributes[k])} fontWeight="800">{goat.attributes[k]}</tspan></text>;
             })}
         </svg>
     );
 };
+
+// What the colours mean
+const StatKey = () => (
+    <ul className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[13px] text-mute pb-3" aria-label="What the colours mean" data-stat-key>
+        {STAT_BANDS.map((b, i) => <li key={b.from} className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ backgroundColor: b.colour }} />{i === 0 ? `Under ${STAT_BANDS[1].from}` : `${b.from}+`}</li>)}
+    </ul>
+);
 
 export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
     const gains = describeGains(goat.lastWeekGains);
@@ -127,10 +134,10 @@ export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
             <div className="flex justify-between items-end gap-3 pt-1 pb-2">
                 <Face goat={goat} kit={owned ? undefined : NO_CLUB} size={96} />
                 <div className="flex-1 min-w-0"><h1 className="title !leading-[.8] break-words" style={nameSize(goat.name, 52, '100vw - 210px')}>{goat.name}</h1><div className="flex gap-1.5 mt-2 empty:hidden"><GoatTags goat={goat} captainId={owned ? state.farm.captainId : null} /></div></div>
-                <div className="text-right"><span className="figure text-[64px]" aria-label={`Ability ${Math.round(getAbility(goat))} out of 50`}>{Math.round(getAbility(goat))}</span></div>
+                <div className="text-right"><span className="figure text-[64px]" style={{ color: statColour(getAbility(goat)) }} aria-label={`Ability ${Math.round(getAbility(goat))} out of 50`}>{Math.round(getAbility(goat))}</span></div>
             </div>
             <div className="lg:grid lg:grid-cols-2 lg:gap-10">
-                <div><StatWheel goat={goat} /><p className="text-[13px] text-mute text-center pb-3">Out of 50. The dashed line is this goat's average.</p></div>
+                <div><StatWheel goat={goat} /><p className="text-[13px] text-mute text-center pb-2">Out of 50. The dashed line is this goat's average.</p><StatKey /></div>
                 <div>
                     <div className={`${row} space-y-2`}>
                         <div className="flex justify-between items-baseline gap-3"><h2 className="heading">{potentialText(goat)}</h2><span className="text-sm text-mute text-right">{(goat.scoutKnowledge ?? FULL_KNOWLEDGE) >= FULL_KNOWLEDGE ? 'potential, fully scouted' : 'potential, still being scouted'}</span></div>
@@ -145,7 +152,7 @@ export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
                             <div className="text-sm text-mute">{trainingRegimes[goat.trainingFocus]?.name}{goat.trainingFocus !== 'resting' && `, ${(INTENSITIES[goat.trainingIntensity] || INTENSITIES.normal).name.toLowerCase()}`}. {plural(matches, 'match').replace('matchs', 'matches')} played. <button type="button" onClick={onTrain} className="underline font-bold text-ink">Change training</button></div>
                         </div>
                     )}
-                    <div className={`${row} grid grid-cols-2 gap-x-6 gap-y-2`}>{PRODUCTION_STATS.map(k => <div key={k} className="flex justify-between gap-2 text-sm"><span className="text-mute">{STAT_NAMES[k]}</span><strong>{goat.attributes[k]}</strong></div>)}</div>
+                    <div className={`${row} grid grid-cols-2 gap-x-6 gap-y-2`}>{PRODUCTION_STATS.map(k => <div key={k} className="flex justify-between gap-2 text-sm"><span className="text-mute">{STAT_NAMES[k]}</span><strong style={{ color: statColour(goat.attributes[k]) }}>{goat.attributes[k]}</strong></div>)}</div>
                 </div>
             </div>
         </article>

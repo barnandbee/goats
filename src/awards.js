@@ -26,5 +26,9 @@ export const AWARDS = {
     'Artificial Goat-pocalypse': { desc: 'Opposition scored 450 points or more against you during a match.' },
     'Need an HDMI': { desc: 'Played a match with three goats that have the surname Scart.' },
     'Champion Conundrum': { desc: 'Finished first in any league with an AWMP% lower than 100%.' },
+    'Wheely Dealy': { desc: 'Haggled a club into paying more than its first bid.' },
+    'Wheely Negative': { desc: 'Signed a goat for less than the seller first asked.' },
+    'Scout and About': { desc: 'Sent a scout on a trip.' },
+    'Plucked from Obscurity?': { desc: 'Signed a goat your scout found.' },
     "Top O' The World": { desc: 'Won the Goat World Cup.' }
 };

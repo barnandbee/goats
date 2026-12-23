@@ -27,7 +27,10 @@ export const lookOf = (goat) => {
     return KEYS.map(k => look[k].toString(36)).join('');
 };
 
-export const drawGoat = (code, kit = '#34D399') => {
+// The manager's jacket, shirt and club tie
+export const drawSuit = (p, kit) => p.poly([[9, 23], [23, 23], [30, 32], [2, 32]], '#46506a').poly([[11, 23], [21, 23], [16, 32]], C.white).rect(14, 26, 4, 2, kit).rect(15, 28, 2, 4, kit);
+
+export const drawGoat = (code, kit = '#34D399', suit = false) => {
     const look = Object.fromEntries(KEYS.map((k, i) => [k, parseInt(code[i], 36) || 0]));
     const [coat, pale, mark] = COATS[look.coat % COATS.length]; const p = pixels(32);
     const both = (draw) => { draw(x => x); draw(x => 31 - x); }; // the face is symmetrical
@@ -35,8 +38,11 @@ export const drawGoat = (code, kit = '#34D399') => {
     const blob = (points, col) => both(f => p.poly(points.map(([x, y]) => [f(x) + (f(0) ? 1 : 0), y]), col));
 
     // Neck, collar in the club's colours, bell
-    p.poly([[10, 23], [22, 23], [27, 32], [5, 32]], darker(coat, 0.12));
-    p.rect(9, 27, 14, 2, kit); p.rect(14, 28, 4, 3, C.gold); p.dots(C.ink, [15, 30], [16, 30]);
+    if (suit) drawSuit(p, kit);
+    else {
+        p.poly([[10, 23], [22, 23], [27, 32], [5, 32]], darker(coat, 0.12));
+        p.rect(9, 27, 14, 2, kit); p.rect(14, 28, 4, 3, C.gold); p.dots(C.ink, [15, 30], [16, 30]);
+    }
 
     // Ears
     const ear = [[[9, 12], [3, 10], [1, 12], [3, 15], [9, 16]], [[9, 12], [4, 14], [2, 20], [5, 22], [9, 16]], [[10, 13], [4, 6], [2, 8], [4, 14], [9, 16]]][look.ears].map(([x, y]) => [x, y + dy]);

@@ -98,3 +98,5 @@ export const worldCupTeams = [
     "Serbia Balkans", "Wales Snowdonia", "Ukraine Steppe", "Peru Sacred Valley",
     "Australia Outback", "Ecuador Galapagos", "Scotland Highlands", "Canada Rockies"
 ];
+
+export const KITS = [['#34D399', 'Mint'], ['#3B82F6', 'Blue'], ['#EF4444', 'Red'], ['#F59E0B', 'Amber'], ['#8B5CF6', 'Purple'], ['#EC4899', 'Pink'], ['#F97316', 'Orange'], ['#14B8A6', 'Teal']];

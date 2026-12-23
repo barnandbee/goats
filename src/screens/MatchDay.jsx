@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { Button, Fitness, FullScreen, GoatOption, Segments, Sheet } from '../components/Shared';
-import { Badge, Face, Icon, Pundit } from '../components/Art';
+import { Badge, Face, Icon, Pundit, ManagerFace } from '../components/Art';
 import { clubColour } from '../art/badge';
 import { EXHAUSTED_BELOW, getAbility, goatPower } from '../rules';
 import { APPROACHES, TALKS, getBench, isBold, isLastRound, liveCondition, matchScore, reaction, roleOfSlot, scoutOpponent, slotsFor, talkEffect } from '../match';
@@ -98,7 +98,7 @@ export const PreMatch = ({ state, goats, wide, onStart, onSkip, onForfeit, onClo
                 footer={<><Button onClick={() => setStep('pick')} data-back-to-lineup>Line-up</Button><Button kind="kit" className="flex-1" onClick={() => onStart(lineup, talk, approach)} data-start>Start match{short}</Button></>}>
                 <div className="lg:grid lg:grid-cols-2 lg:gap-10 space-y-6 lg:space-y-0">
                     <div>
-                        <h3 className="heading pb-2">Team talk</h3>
+                        <div className="flex items-center gap-3 pb-3"><ManagerFace portrait={state.herder.portrait} size={64} /><h3 className="heading">What do you tell them?</h3></div>
                         <div className="space-y-2">{Object.values(TALKS).map(t => <button key={t.id} type="button" data-talk={t.id} aria-pressed={talk === t.id} onClick={() => setTalk(talk === t.id ? null : t.id)} className="choice w-full"><strong className="block">{t.name}</strong><span className="block text-sm text-mute">{t.desc}</span></button>)}</div>
                         {!talk && <p className="text-sm text-mute pt-2">Or say nothing, and let them wonder.</p>}
                     </div>

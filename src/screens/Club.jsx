@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, Fact, Line, Section, Segments, Sheet } from '../components/Shared';
-import { Badge, Icon } from '../components/Art';
+import { Badge, Icon, ManagerFace } from '../components/Art';
+import { KitPicker, PortraitPicker } from '../components/Pickers';
+import { RESTYLE_SEASONS, canPickPortrait, canRestyle } from '../career';
 import { awardIcon, trophyIcon } from '../art/render';
 import { BUILDINGS, tacticalRoles, leagueStructure } from '../constants';
 import { AWARDS } from '../awards';
@@ -57,6 +59,24 @@ const Rename = ({ what, value, onSave }) => {
     );
 };
 
+// Things about the club you can change, and when the rest unlock
+const Style = ({ state, onRenameTeam, onRenameManager, onChangePortrait, onChangeKit }) => {
+    const [picking, setPicking] = useState(null); const { herder, record, farm } = state;
+    const seasons = `After ${RESTYLE_SEASONS} seasons`; const toggle = (what) => setPicking(picking === what ? null : what);
+    const change = (what) => <Button onClick={() => toggle(what)} aria-expanded={picking === what} data-restyle={what}>{picking === what ? 'Done' : 'Change'}</Button>;
+    const rows = [
+        { id: 'portrait', name: 'Your picture', open: canPickPortrait(state), when: seasons, button: change('portrait'), panel: <PortraitPicker value={herder.portrait} kit={farm.kitColor} onPick={(id) => { onChangePortrait(id); if (!canRestyle(state)) setPicking(null); }} /> },
+        { id: 'kit', name: 'Kit colour', open: canRestyle(state), when: seasons, button: change('kit'), panel: <KitPicker value={farm.kitColor} onPick={onChangeKit} /> },
+        { id: 'club', name: 'Club name', open: record.totalMatches >= 100, when: 'After 100 matches', button: <Rename what="club" value={farm.name} onSave={onRenameTeam} /> },
+        { id: 'manager', name: 'Your name', open: record.wins >= 100, when: 'After 100 wins', button: <Rename what="manager" value={herder.name} onSave={onRenameManager} /> }
+    ];
+    return (
+        <Section title="Make it yours">
+            {rows.map(r => <div key={r.id} className="border-t border-line py-2 space-y-3" data-style={r.id}><div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 min-h-[46px]"><strong>{r.name}</strong>{r.open ? r.button : <span className="text-mute flex items-center gap-2">{r.when}<Icon name="locked" className="opacity-60" /></span>}</div>{r.open && picking === r.id && r.panel}</div>)}
+        </Section>
+    );
+};
+
 const SeasonReview = ({ season, onClose }) => (
     <Sheet name="season-archive" title={`Season ${season.season || '?'}`} onClose={onClose}>
         <Line label="Finished" value={season.finalPosition ? ordinal(season.finalPosition) : '?'} />
@@ -70,7 +90,7 @@ const SeasonReview = ({ season, onClose }) => (
     </Sheet>
 );
 
-const Manager = ({ state, onRenameTeam, onRenameManager, onOpenDice }) => {
+const Manager = ({ state, onOpenDice, ...style }) => {
     const [archive, setArchive] = useState(null);
     const { herder, record, farm, league } = state; const { stats } = herder;
     const best = Object.entries(record.goatAppearances || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || 'None yet';
@@ -80,17 +100,14 @@ const Manager = ({ state, onRenameTeam, onRenameManager, onOpenDice }) => {
         <div className="lg:grid lg:grid-cols-2 lg:gap-10 space-y-7 lg:space-y-0">
             <div className="space-y-7">
                 <Section title={herder.name} side={`${herder.style.name}, ${getDifficulty(state).name} career`}>
-                    <div className="border-t border-line pt-3">
-                        <div className="flex justify-between text-sm mb-1.5"><strong>Level {stats.level}</strong><span className="text-mute">{stats.xp} of {stats.nextLevelXp} to level {stats.level + 1}</span></div>
-                        <div className="h-2 bg-line rounded-sm overflow-hidden mb-3"><div className="h-full bg-kit" style={{ width: `${Math.min(100, (stats.xp / stats.nextLevelXp) * 100)}%` }} /></div>
-                    </div>
+                    <div className="border-t border-line py-3 flex items-center gap-4"><ManagerFace portrait={herder.portrait} size={96} /><div className="flex-1">
+                        <div className="flex flex-wrap justify-between gap-x-3 text-sm mb-1.5"><strong>Level {stats.level}</strong><span className="text-mute">{stats.xp} of {stats.nextLevelXp} to level {stats.level + 1}</span></div>
+                        <div className="h-2 bg-line rounded-sm overflow-hidden"><div className="h-full bg-kit" style={{ width: `${Math.min(100, (stats.xp / stats.nextLevelXp) * 100)}%` }} /></div>
+                    </div></div>
                     {skills.map(([icon, name, value, detail]) => <div key={name} className="grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 py-2 border-t border-line"><Icon name={icon} size={48} /><div><strong>{name}</strong><div className="text-sm text-mute">{detail}</div></div><span className="figure text-[40px]">{value}</span></div>)}
                     {farm.formation && <Line label="Formation this season" value={farm.formation.map(r => tacticalRoles[r].name).join(', ')} />}
-                    <div className="flex flex-wrap gap-2 pt-2 empty:hidden">
-                        {record.totalMatches >= 100 && <Rename what="club" value={farm.name} onSave={onRenameTeam} />}
-                        {record.wins >= 100 && <Rename what="manager" value={herder.name} onSave={onRenameManager} />}
-                    </div>
                 </Section>
+                <Style state={state} {...style} />
                 <Section title="Dice of Destiny">
                     <p className="text-mute border-t border-line pt-2.5 flex items-center gap-3"><Icon name="dice" size={48} />Mysterious benefactors will improve every stat of one goat if you roll a double. A double six takes all your money.</p>
                     <Button className="mt-3 w-full" disabled={!canRoll} onClick={onOpenDice} data-dice>{league.hasRolledDiceThisSeason ? 'Already rolled this season' : state.money < cost ? `You need ${money(cost)}` : `Roll the dice for ${money(cost)}`}</Button>

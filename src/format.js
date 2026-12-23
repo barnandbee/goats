@@ -35,3 +35,10 @@ export const wordWidth = (word) => [...word].reduce((t, c) => t + letterWidth(c)
 export const nameSize = (name, largest, width = '100vw - 32px') => ({ fontSize: `min(${largest}px, calc((${width}) / ${Math.max(...name.split(/\s+/).map(wordWidth)).toFixed(2)}))` });
 
 export const potentialText = (goat) => capitalise(describePotential(goat));
+
+// Pastel colours for abilities and stats out of 50. Each step up is about the standard of the next league.
+export const STAT_BANDS = [
+    { from: 0, colour: '#f5a8a0' }, { from: 13, colour: '#f9c79b' }, { from: 21, colour: '#f6e39c' },
+    { from: 30, colour: '#d3e8a0' }, { from: 40, colour: '#a5e0b0' }, { from: 50, colour: '#cdb4f6' }
+];
+export const statColour = (value) => STAT_BANDS.filter(b => Math.round(value) >= b.from).pop().colour;

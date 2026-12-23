@@ -105,5 +105,5 @@ export const readSave = (key = SAVE_KEY) => {
 export const getSaveSummary = (key = SAVE_KEY) => {
     const { state } = readSave(key);
     if (!state) return null;
-    return { farmName: state.farm.name, herderName: state.herder.name, season: state.league.seasonNumber, date: state.date };
+    return { farmName: state.farm.name, herderName: state.herder.name, portrait: state.herder.portrait, kitColor: state.farm.kitColor, season: state.league.seasonNumber, date: state.date };
 };

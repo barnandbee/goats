@@ -15,6 +15,12 @@ export const nextSaturday = (date) => { const d = new Date(date); d.setUTCDate(d
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const noon = (day) => new Date(day + DAY / 2);
 
+// Gives an award the first time it is earned
+const award = (state, name, why) => (state.record.managerAwards?.[name] ? state : {
+    ...state, record: { ...state.record, managerAwards: { ...(state.record.managerAwards || {}), [name]: 1 } },
+    news: [{ message: `🏆 ${name} Award unlocked! ${why}`, type: 'good' }, ...state.news]
+});
+
 // ---------- Windows ----------
 // Worked out from the league calendar, so nothing is stored. The first window runs until the day before matchday 2,
 // the second from the day after matchday 3 until the day before matchday 5.
@@ -141,11 +147,17 @@ export const placeBid = (state, id, amount) => {
     const goat = findListing(state, id); const terms = goat?.listing;
     if (!terms || terms.off || amount > state.money || amount < 0 || getInterest(state, goat).status === 'refuses' || (terms.kind !== 'stray' && !getWindow(state).open)) return { state, result: 'refused' };
     const bid = Math.min(amount, terms.ask);
-    if (bid >= terms.ask || bid >= terms.floor) return { state: sign(state, goat, bid), result: 'signed', price: bid };
+    const first = terms.first ?? terms.ask; // what they wanted before any haggling
+    if (bid >= terms.ask || bid >= terms.floor) {
+        let next = sign(state, goat, bid);
+        if (bid < first) next = award(next, 'Wheely Negative', `You saved ${money(first - bid)} on ${goat.name}.`);
+        if (terms.kind === 'scout') next = award(next, 'Plucked from Obscurity?', `Nobody else had heard of ${goat.name}.`);
+        return { state: next, result: 'signed', price: bid };
+    }
     const insulting = bid < terms.floor * 0.75; const patience = terms.patience - (insulting ? 2 : 1);
     if (patience <= 0) return { state: changeListing(state, id, { patience: 0, off: true, said: say('off') }), result: 'off' };
     const ask = insulting ? terms.ask : Math.max(nicePrice(terms.floor), nicePrice(terms.ask - (terms.ask - terms.floor) * 0.5));
-    return { state: changeListing(state, id, { patience, ask, lastBid: bid, said: patience === 1 ? say('final', ask) : insulting ? say('insult') : say('counter', ask) }), result: 'countered' };
+    return { state: changeListing(state, id, { patience, ask, first, lastBid: bid, said: patience === 1 ? say('final', ask) : insulting ? say('insult') : say('counter', ask) }), result: 'countered' };
 };
 
 // ---------- Selling ----------
@@ -157,7 +169,10 @@ const makeBid = (state, goat, kind) => ({ type: 'cash', goat, rivalName: pick(ri
 export const acceptOffer = (state) => {
     const offer = state.rivalOffer; const goat = offer && state.goats.find(g => g.id === offer.goat.id);
     if (!goat) return { ...state, rivalOffer: null };
-    if (offer.type !== 'trade') return { ...release(state, goat, offer.price), rivalOffer: null };
+    if (offer.type !== 'trade') {
+        const sold = { ...release(state, goat, offer.price), rivalOffer: null };
+        return offer.price > (offer.first ?? offer.price) ? award(sold, 'Wheely Dealy', `You talked ${offer.rivalName} up by ${money(offer.price - offer.first)}.`) : sold;
+    }
     const goats = state.goats.filter(g => g.id !== goat.id);
     return { ...state, goats: [...goats, { ...offer.tradeGoat, name: resolveGoatName(offer.tradeGoat.name, goats), id: getUniqueId() }], rivalOffer: null };
 };
@@ -165,7 +180,7 @@ export const acceptOffer = (state) => {
 export const declineOffer = (state) => ({ ...state, rivalOffer: null, goats: state.goats.map(g => (g.id === state.rivalOffer?.goat.id && !g.forSale ? { ...g, morale: Math.max(0, g.morale - 8) } : g)) });
 // Asks a buyer for more. Returns { state, result }: 'sold', 'countered' or 'off'.
 export const askForMore = (state, amount) => {
-    const offer = state.rivalOffer; const max = offer.max ?? offer.price * 1.1; const patience = (offer.patience ?? 2) - (amount > max * 1.35 ? 2 : 1);
+    const offer = { ...state.rivalOffer, first: state.rivalOffer.first ?? state.rivalOffer.price }; const max = offer.max ?? offer.price * 1.1; const patience = (offer.patience ?? 2) - (amount > max * 1.35 ? 2 : 1);
     if (amount <= max) return { state: acceptOffer({ ...state, rivalOffer: { ...offer, price: amount } }), result: 'sold', price: amount };
     if (patience <= 0) return { state: { ...state, rivalOffer: { ...offer, patience: 0, off: true, said: say('buyerOff') } }, result: 'off' };
     const price = Math.max(offer.price, Math.min(nicePrice(offer.price + (max - offer.price) * 0.5), Math.floor(max)));
@@ -187,7 +202,7 @@ export const newScouting = () => ({ trip: null, finds: [] });
 export const sendScout = (state, id) => {
     const trip = TRIPS.find(t => t.id === id); const cost = tripCost(trip, state.farm.leagueLevel);
     if (state.scouting.trip || state.money < cost) return state;
-    return { ...state, money: state.money - cost, finance: book(state.finance, 'scouts', cost), scouting: { ...state.scouting, trip: { id, days: trip.days } } };
+    return award({ ...state, money: state.money - cost, finance: book(state.finance, 'scouts', cost), scouting: { ...state.scouting, trip: { id, days: trip.days } } }, 'Scout and About', 'Somebody has left the farm on purpose.');
 };
 const YOUNGSTER = { farms: false, villages: true, overseas: false };
 const scoutFind = (state, trip) => {

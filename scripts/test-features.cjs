@@ -129,7 +129,7 @@ const setDial = (p, amount) => p.locator('[data-dial] input').evaluate((el, v) =
   const load = async (change) => { await settle(m); await m.evaluate(`(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); (${change})(s); localStorage.setItem('GHM_SAVE', JSON.stringify(s)); })()`); await gameButton(m, 'load'); return now(); };
   const listed = (s, id) => s.marketGoats.find(g => g.id === id);
   const openBid = async (goat) => { await go(m, 'home'); await go(m, 'herd', 'market'); if (goat.listing.kind === 'star') await m.click('[data-option="star"]'); await m.locator(`main [data-goat="${goat.name}"] [data-buy]`).click(); };
-  await m.goto(URL); await beginCareer(m, { name: 'Dealer', club: 3 }); await setUpTeam(m);
+  await m.goto(URL); await beginCareer(m, { name: 'Dealer', club: 3, portrait: 'duck' }); await setUpTeam(m);
   let t = await load((s) => { s.money = 500000; s.sponsorshipOffer = null; s.rivalOffer = null; s.marketGoats.filter(g => g.listing.kind === 'sale').forEach((g, i) => { g.name = `Lot ${i}`; g.listing = { ...g.listing, mood: 'fair', ask: 20000, floor: 16340, patience: 3 }; }); const top = s.marketGoats.find(g => g.listing.kind === 'star'); top.name = 'Too Good'; Object.keys(top.attributes).forEach(k => { top.attributes[k] = 49; }); });
   const lots = t.marketGoats.filter(g => g.listing.kind === 'sale');
   await go(m, 'herd', 'market');
@@ -146,6 +146,8 @@ const setDial = (p, amount) => p.locator('[data-dial] input').evaluate((el, v) =
   await openBid(lots[0]); await bidTo(16500); t = await now();
   const signing = t.goats.find(g => g.name === 'Lot 0');
   check('A fair bid is accepted and only that much is paid', !!signing && t.money === 500000 - 16500 && !listed(t, lots[0].id) && t.finance.season.bought === 16500);
+  const has = (s, name) => s.record.managerAwards[name] === 1 && s.news.some(n => n.message.includes(name));
+  check('Paying less than the asking price earns Wheely Negative', has(t, 'Wheely Negative') && !t.record.managerAwards['Plucked from Obscurity?']);
   await openBid(lots[1]); await bidTo(10000); await bidTo(10000); t = await now();
   check('Two insulting bids end the talks', listed(t, lots[1].id).listing.off === true && /Talks are off/.test(await m.locator('[data-modal="bid"]').innerText()));
   await m.click('[data-modal="bid"] [aria-label="Close"]');
@@ -160,6 +162,11 @@ const setDial = (p, amount) => p.locator('[data-dial] input').evaluate((el, v) =
   const asking = t.goats[0]; const purse = t.money;
   await m.click('[data-ask-more]'); await setDial(m, 6000); await m.click('[data-ask-send]'); t = await now();
   check('Asking a buyer for more can raise the price', t.money === purse + 6000 && !t.goats.some(g => g.id === asking.id) && t.rivalOffer === null);
+
+  check('Talking a buyer up earns Wheely Dealy', has(t, 'Wheely Dealy'));
+  t = await load((s) => { delete s.record.managerAwards['Wheely Dealy']; s.rivalOffer = { type: 'cash', goat: s.goats[0], rivalName: 'Test Rivals', price: 5000, max: 5000, patience: 2, said: null }; });
+  await m.click('[data-offer="accept"]'); t = await now();
+  check('Taking the first bid does not earn it', !t.record.managerAwards['Wheely Dealy']);
 
   // Payday, debt and the board
   t = await load((s) => { s.money = 100000; s.rivalOffer = null; });
@@ -176,9 +183,29 @@ const setDial = (p, amount) => p.locator('[data-dial] input').evaluate((el, v) =
   await load((s) => { s.money = 200000; s.rivalOffer = null; });
   await go(m, 'herd', 'market'); await m.click('[data-option="scout"]'); await m.click('[data-send="villages"]'); t = await now();
   check('Sending a scout costs money and takes time', t.money < 200000 && t.scouting.trip.days === 9 && await m.locator('[data-trip="villages"]').count() === 1);
+  check('Sending a scout earns Scout and About', has(t, 'Scout and About'));
   await load((s) => { s.scouting.trip.days = 1; s.rivalOffer = null; s.competition = null; });
   await m.click('[data-continue]'); t = await now();
   check('The scout comes back with goats and Continue stops for it', t.scouting.trip === null && t.scouting.finds.length >= 2 && t.scouting.finds.every(g => g.listing.kind === 'scout' && g.age <= 2));
+  t = await load((s) => { s.rivalOffer = null; s.sponsorshipOffer = null; s.competition = null; s.money = 900000; s.league.status = 'active'; s.leagueTables[s.farm.leagueLevel].forEach(x => { x.P = 0; }); });
+  const found = t.scouting.finds[0]; await go(m, 'home'); await go(m, 'herd', 'market'); await m.click('[data-option="scout"]'); await m.locator(`main [data-goat="${found.name}"] [data-buy]`).first().click(); await m.click('[data-pay-asking]'); t = await now();
+  check('Signing a scouted goat earns Plucked from Obscurity?', has(t, 'Plucked from Obscurity?'));
+  await go(m, 'club', 'awards');
+  check('The new awards have their own pictures', await m.locator('[data-award="Plucked from Obscurity?"] img').evaluate(i => i.complete && i.naturalWidth === 24) && new Set(await m.locator('[data-award] img').evaluateAll(l => l.map(i => i.src))).size === await m.locator('[data-award]').count());
+
+  // Manager's picture, kit colour and stat colours
+  await go(m, 'club', 'manager');
+  check('The picture chosen at the start is kept, and locked with the kit colour for five seasons', t.herder.portrait === 'duck' && await m.locator('[data-restyle]').count() === 0 && /After 5 seasons/.test(await m.locator('[data-style="kit"]').innerText()));
+  await load((s) => { s.league.seasonNumber = 6; }); await go(m, 'club', 'manager');
+  await m.click('[data-restyle="portrait"]'); await m.click('[data-portrait="hen"]'); await m.click('[data-restyle="kit"]'); await m.click('[data-kit="#3B82F6"]'); t = await now();
+  check('Both can be changed after five seasons', t.herder.portrait === 'hen' && t.farm.kitColor === '#3B82F6');
+  await load((s) => { s.league.seasonNumber = 2; delete s.herder.portrait; }); await go(m, 'club', 'manager');
+  await m.click('[data-restyle="portrait"]'); await m.click('[data-portrait="cow"]'); t = await now();
+  check('A career from before pictures can choose one, once', t.herder.portrait === 'cow' && await m.locator('[data-restyle]').count() === 0);
+  await load((s) => { s.goats[0].name = 'Mixed Bag'; Object.keys(s.goats[0].attributes).forEach((k, i) => { s.goats[0].attributes[k] = [5, 15, 25, 35, 45, 51][i % 6]; }); });
+  await go(m, 'herd', 'mine'); await m.locator('[data-goat="Mixed Bag"] button').first().click();
+  check('Stats are coloured by level', new Set(await m.locator('[data-stat-wheel] tspan').evaluateAll(l => l.map(e => e.getAttribute('fill')))).size === 6);
+  await m.click('[data-back]');
   t = await load((s) => { s.rivalOffer = null; s.sponsorshipOffer = null; s.competition = null; s.leagueTables[s.farm.leagueLevel].forEach(x => { x.P = 6; }); });
   await go(m, 'home'); await go(m, 'herd', 'market');
   check('Late in the season the window is shut', await m.locator('[data-window="shut"]').count() === 1 && await m.locator('[data-buy]').count() === 0 && await m.locator('[data-next-day]').count() === 0);

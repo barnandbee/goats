@@ -45,7 +45,7 @@ export const createNewGame = (profile) => {
     const initialState = { 
         rulesVersion: RULES_VERSION, difficulty: difficulty.id,
         needsFormationSelection: true, needsCaptainSelection: true, needsWorldCupSetup: false, seasonSummaryData: null, rivalOffer: null, sponsorshipOffer: null, activeSponsor: null,
-        herder: { name: herderName, style: profile.style, stats: { level: 1, xp: 0, nextLevelXp: 100, tacticalNous: 5, motivation: 5, scouting: 5 } }, 
+        herder: { name: herderName, portrait: profile.portrait || 'goat', style: profile.style, stats: { level: 1, xp: 0, nextLevelXp: 100, tacticalNous: 5, motivation: 5, scouting: 5 } }, 
         farm: { name: fName, reputation: profile.herd.reputation, kitColor: kitCol, formation: null, captainId: null, inventory: { farmingTools: 0 }, buildings: { trainingPitch: 1, stadium: 1, shop: 1, kitStore: 1, medicalCentre: 1, youthAcademy: 1 }, leagueLevel: profile.herd.leagueLevel }, 
         following: { fans: profile.herd.startFans },
         goats: initialGoats, assistantHerders: [], marketGoats: [], scouting: newScouting(), finance: newFinance(1), money: money, date: startDate, competition: null, news: [{message: `Welcome to ${fName}! Get settled in.`, type: 'good'}], scheduledCompetitions: pickedComps, 
@@ -59,6 +59,14 @@ export const createNewGame = (profile) => {
     };
     return beginSeason(initialState);
 };
+
+// The manager's picture and the kit colour can be changed once this many seasons are finished.
+// Careers from before pictures existed have no herder.portrait and may choose one straight away.
+export const RESTYLE_SEASONS = 5;
+export const canRestyle = (state) => state.league.seasonNumber > RESTYLE_SEASONS;
+export const canPickPortrait = (state) => canRestyle(state) || !state.herder.portrait;
+export const changePortrait = (state, portrait) => (canPickPortrait(state) ? { ...state, herder: { ...state.herder, portrait } } : state);
+export const changeKit = (state, kitColor) => (canRestyle(state) && kitColor !== state.farm.kitColor ? { ...state, farm: { ...state.farm, kitColor }, news: [{ message: 'The club has a new kit colour. Last season\'s scarves are now cleaning cloths.', type: 'good' }, ...state.news] } : state);
 
 // Names a captain for the season, with a small permanent boost.
 export const appointCaptain = (prev, id) => {
