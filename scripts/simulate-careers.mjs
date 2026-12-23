@@ -3,7 +3,8 @@
 // Compares ways of running a club on every difficulty:
 //   develop  trains hard, rotates, signs upgrades it can afford, sells surplus goats
 //   flip     sells every youngster on arrival and spends the money on signings
-//   casual   never touches training, signs the odd goat, always plays its three best
+//   skip     like develop, but skips every match to the result
+//   casual   never touches training, signs the odd goat, always plays its three best, skips every match
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { createServer } from 'vite';
@@ -11,7 +12,7 @@ import { createServer } from 'vite';
 const [careers = 40, seasons = 15, startLeague = 5] = process.argv.slice(2, 5).map(Number);
 const onlyDifficulty = process.argv[5];
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const server = await createServer({ root, server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom', logLevel: 'error' });
+const server = await createServer({ root, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom', logLevel: 'error' });
 const load = (file) => server.ssrLoadModule(file);
 const rules = await load('/src/rules.js');
 const engine = await load('/src/engine.js');
@@ -19,6 +20,9 @@ const career = await load('/src/career.js');
 const constants = await load('/src/constants.jsx');
 const utils = await load('/src/utils.js');
 const { getAbility, getPotentialRange, goatPower, quickSalePrice, tierName, getTruePotential } = rules;
+
+const match = await load('/src/match.js');
+const { smartMatch } = await import('./match-players.mjs');
 
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : null);
@@ -97,7 +101,11 @@ const playCareer = (difficulty, policy) => {
         if (policy !== 'casual' && monday) s = invest(planTraining(s));
         if (policy !== 'casual' || monday) s = manageMarket(s, policy);
         s = engine.advanceDay(s);
-        if (s.competition) s = { ...engine.startCompetition(s, pickLineup(s, policy)), competition: null };
+        if (s.competition) {
+            const lineup = pickLineup(s, policy);
+            if (policy !== 'casual' && policy !== 'skip' && Object.keys(lineup).length) s = smartMatch(match, rules, s, lineup);
+            s = { ...engine.startCompetition(s, lineup), competition: null };
+        }
     }
     return log;
 };
@@ -131,7 +139,7 @@ for (const difficulty of Object.keys(rules.DIFFICULTIES)) {
 
 console.log(`--- ${careers} careers of ${seasons} seasons, starting in League ${startLeague} ---`);
 for (const difficulty of Object.keys(rules.DIFFICULTIES).filter(d => !onlyDifficulty || d === onlyDifficulty)) {
-    for (const policy of ['develop', 'flip', 'casual']) {
+    for (const policy of ['develop', 'skip', 'flip', 'casual']) {
         const runs = Array.from({ length: careers }, () => playCareer(difficulty, policy));
         const reached = [4, 3, 2, 1].filter(l => l < startLeague).map(l => {
             const hits = runs.map(r => r.findIndex(x => x.level <= l)).filter(i => i >= 0);

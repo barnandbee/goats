@@ -38,6 +38,14 @@ export const GrowthBar = ({ goat, tall = false }) => {
 
 export const Fitness = ({ value }) => <span className="whitespace-nowrap"><strong className={value < 50 ? 'bg-ink text-deep px-1.5 rounded-sm' : 'font-bold'}>{value}%</strong> fit</span>;
 
+// A goat you can pick from a list
+export const GoatOption = ({ goat, on, captainId, disabled, onPick, children }) => (
+    <button type="button" data-goat-option={goat.name} aria-pressed={on} disabled={disabled} onClick={onPick} className="choice w-full grid grid-cols-[40px_minmax(0,1fr)] gap-3 items-center disabled:opacity-40 disabled:cursor-not-allowed">
+        <span className="figure text-3xl">{Math.round(getAbility(goat))}</span>
+        <span className="block"><span className="font-bold flex flex-wrap gap-x-1.5 items-center">{goat.name} <GoatTags goat={goat} captainId={captainId} /></span>{children}</span>
+    </button>
+);
+
 export const Section = ({ title, side, children, className = '' }) => (
     <section className={className}>
         <div className="flex justify-between items-baseline gap-3 pb-2"><h2 className="heading">{title}</h2>{side && <span className="text-sm text-mute text-right">{side}</span>}</div>
@@ -49,10 +57,9 @@ export const Fact = ({ label, value, className = '' }) => <div className={classN
 
 export const Line = ({ label, value }) => <div className="flex justify-between gap-4 py-2 border-t border-line"><span className="text-mute">{label}</span><strong className="text-right">{value}</strong></div>;
 
-// A dialog: fills the bottom of the screen on a phone, centred on a computer
-export const Sheet = ({ name, title, intro, footer, onClose, wide = false, children }) => {
-    const id = useId(); const panel = useRef(null);
-    const close = useRef(onClose);
+// Focus, Escape and scrolling for anything that covers the screen
+const useDialog = (onClose) => {
+    const panel = useRef(null); const close = useRef(onClose);
     useEffect(() => { close.current = onClose; });
     useEffect(() => {
         const before = document.activeElement;
@@ -62,16 +69,38 @@ export const Sheet = ({ name, title, intro, footer, onClose, wide = false, child
         document.addEventListener('keydown', onKey);
         return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; before?.focus?.({ preventScroll: true }); };
     }, []);
+    return panel;
+};
+const CloseButton = ({ onClose }) => <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 w-11 h-11 -mt-2 -mr-2 grid place-items-center text-mute hover:text-ink"><X size={22} /></button>;
+const FOOTER = 'bg-deep border-t border-line px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6';
+
+// A dialog: fills the bottom of the screen on a phone, centred on a computer
+export const Sheet = ({ name, title, intro, footer, onClose, children }) => {
+    const id = useId(); const panel = useDialog(onClose);
     return (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center sm:p-6" data-modal={name}>
-            <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id} className={`rise outline-none bg-ground w-full flex flex-col max-h-[96dvh] sm:max-h-[90dvh] rounded-t-xl sm:rounded-xl sm:border sm:border-line overflow-hidden ${wide ? 'sm:max-w-4xl' : 'sm:max-w-lg'}`}>
+            <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id} className="rise outline-none bg-ground w-full flex flex-col max-h-[96dvh] sm:max-h-[90dvh] rounded-t-xl sm:rounded-xl sm:border sm:border-line overflow-hidden sm:max-w-lg">
                 <div className="flex items-start justify-between gap-3 px-4 pt-5 pb-3 sm:px-6">
                     <div><h2 id={id} className="title text-[28px]">{title}</h2>{intro && <p className="text-mute mt-2">{intro}</p>}</div>
-                    {onClose && <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 w-11 h-11 -mt-2 -mr-2 grid place-items-center text-mute hover:text-ink"><X size={22} /></button>}
+                    {onClose && <CloseButton onClose={onClose} />}
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 sm:px-6">{children}</div>
-                {footer && <div className="bg-deep border-t border-line px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6 flex gap-3">{footer}</div>}
+                {footer && <div className={`${FOOTER} flex gap-3`}>{footer}</div>}
             </div>
+        </div>
+    );
+};
+
+// Match day takes over the whole screen
+export const FullScreen = ({ name, label, heading, footer, onClose, narrow = false, children }) => {
+    const panel = useDialog(onClose); const width = `w-full mx-auto ${narrow ? 'max-w-2xl' : 'max-w-[1100px]'}`;
+    return (
+        <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-50 bg-ground outline-none flex flex-col" data-modal={name}>
+            <div className="flex-1 min-h-0 overflow-y-auto"><div className={`${width} px-4 sm:px-6 pb-6`}>
+                {heading && <div className="flex items-start justify-between gap-3 pt-[max(20px,env(safe-area-inset-top))] pb-4"><div className="min-w-0">{heading}</div>{onClose && <CloseButton onClose={onClose} />}</div>}
+                {children}
+            </div></div>
+            <div className={FOOTER}><div className={`${width} flex gap-3`}>{footer}</div></div>
         </div>
     );
 };

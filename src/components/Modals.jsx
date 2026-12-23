@@ -1,18 +1,10 @@
 import { useState } from 'react';
-import { Button, Fitness, GoatTags, GrowthBar, Line, Segments, Sheet } from './Shared';
+import { Button, Fitness, GoatOption, GrowthBar, Line, Segments, Sheet } from './Shared';
 import { tacticalRoles, worldCupTeams } from '../constants';
-import { EXHAUSTED_BELOW, getAbility, goatPower } from '../rules';
-import { money, ordinal, potentialText, STAT_NAMES } from '../format';
+import { getAbility } from '../rules';
+import { money, ordinal, potentialText } from '../format';
 
 const byAbility = (goats) => [...goats].sort((a, b) => getAbility(b) - getAbility(a));
-
-// A goat you can pick from a list
-const GoatOption = ({ goat, on, captainId, disabled, onPick, children }) => (
-    <button type="button" data-goat-option={goat.name} aria-pressed={on} disabled={disabled} onClick={onPick} className="choice w-full grid grid-cols-[40px_minmax(0,1fr)] gap-3 items-center disabled:opacity-40 disabled:cursor-not-allowed">
-        <span className="figure text-3xl">{Math.round(getAbility(goat))}</span>
-        <span className="block"><span className="font-bold flex flex-wrap gap-x-1.5 items-center">{goat.name} <GoatTags goat={goat} captainId={captainId} /></span>{children}</span>
-    </button>
-);
 
 export const FormationModal = ({ current, onConfirm }) => {
     const [slots, setSlots] = useState(current?.length === 3 ? current : [null, null, null]);
@@ -56,81 +48,6 @@ export const SponsorshipModal = ({ offer, onAccept, onDecline }) => (
         <p className="text-mute">You are paid now. Herds with better milk and wool attract bigger offers.</p>
     </Sheet>
 );
-
-const verdict = (win, pScore, oScore) => {
-    const gap = Math.abs(pScore - oScore);
-    if (win === 'draw') return 'Honours even. Both herds left chewing it over.';
-    if (win === 'player') return gap <= 10 ? 'By a whisker, and a fairly long one.' : gap <= 60 ? 'A good day\'s butting.' : 'They may need a new gate. And a new field.';
-    return gap <= 10 ? 'So close you could smell the hay.' : gap <= 60 ? 'Beaten by the better herd today.' : 'Best not to mention this at the trough.';
-};
-
-export const MatchModal = ({ competition, farm, goats, onStart, onClose, onFinish }) => {
-    const { details } = competition;
-    const slots = details.requiredGoats > 1 ? farm.formation.map((role, i) => `${i}_${role}`) : ['0_solo'];
-    const [lineup, setLineup] = useState({});
-    const [active, setActive] = useState(slots[0]);
-    const [forfeit, setForfeit] = useState(false);
-
-    if (competition.stage === 'result') {
-        const { win, pScore, oScore } = competition.matchResult;
-        return (
-            <Sheet name="result" title={win === 'player' ? 'Won' : win === 'draw' ? 'Drew' : 'Lost'} intro={verdict(win, pScore, oScore)} footer={<Button kind="main" className="w-full" onClick={onFinish}>Carry on</Button>}>
-                <div className="grid grid-cols-2 gap-2">
-                    {[[farm.name, pScore, true], [details.opponentName, oScore, false]].map(([name, score, mine]) => <div key={name} className={`rounded-md p-4 ${mine ? 'bg-kit text-deep' : 'bg-panel'}`}><div className="font-bold leading-tight min-h-[2.6em]">{name}</div><div className="figure text-6xl mt-2" data-score>{score}</div></div>)}
-                </div>
-                <p className="text-mute pt-3">{details.title}{win === 'player' && competition.prize > 0 && `. Prize money: ${money(competition.prize)}`}</p>
-            </Sheet>
-        );
-    }
-
-    const stats = details.keyAttributes; const roleOf = (slot) => tacticalRoles[slot.split('_')[1]];
-    const slotOf = (goat) => slots.find(s => lineup[s]?.id === goat.id);
-    // Best goats for the chosen place first, counting fitness, morale, traits and the role
-    const ranked = [...goats].sort((a, b) => (b.condition >= EXHAUSTED_BELOW) - (a.condition >= EXHAUSTED_BELOW) || goatPower(b, stats, roleOf(active).bonuses) - goatPower(a, stats, roleOf(active).bonuses));
-    const pick = (goat) => {
-        const next = { ...lineup }; const already = slotOf(goat);
-        if (already) delete next[already];
-        if (already !== active) next[active] = goat;
-        setLineup(next);
-        setActive(slots.find(s => !next[s]) || active);
-    };
-    const chosen = slots.filter(s => lineup[s]).length;
-    const start = () => onStart(Object.fromEntries(slots.map(s => [s, lineup[s] || null])), false);
-
-    return (
-        <Sheet name="match" wide title={details.opponentName} intro={`${details.title}. Tested today: ${stats.map(k => (STAT_NAMES[k] || k).toLowerCase()).join(', ')}.`} onClose={onClose}
-            footer={forfeit
-                ? <><Button className="flex-1" onClick={() => setForfeit(false)}>Keep playing</Button><Button kind="main" className="flex-1" onClick={() => onStart({}, true)} data-forfeit="sure">Lose 0 to 150</Button></>
-                : <><Button onClick={() => setForfeit(true)} data-forfeit="ask">Forfeit</Button><Button kind="kit" className="flex-1" disabled={!chosen} onClick={start} data-start>{chosen && chosen < slots.length ? `Play with ${chosen}` : 'Play match'}</Button></>}>
-            {forfeit && <p className="bg-panel rounded-md p-3 mb-3 font-semibold">Forfeiting is a heavy loss, and every goat takes it badly.</p>}
-            <div className="lg:grid lg:grid-cols-2 lg:gap-8">
-                <div>
-                    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }}>
-                        {slots.map(s => <button key={s} type="button" data-slot={s} aria-pressed={active === s} onClick={() => setActive(s)} className="choice !p-2.5 min-h-[92px] flex flex-col justify-between"><span className="text-[13px] text-mute">{roleOf(s).name}</span><span className={`font-bold leading-tight break-words ${lineup[s] ? '' : 'text-mute'}`}>{lineup[s]?.name || 'Empty'}</span></button>)}
-                    </div>
-                    <p className="text-sm text-mute py-3">{active.endsWith('solo') ? 'Playing costs 11 to 20% fitness.' : `${roleOf(active).name}: ${roleOf(active).desc}. Playing costs 11 to 20% fitness.`}</p>
-                    {details.opponentRoster && (
-                        <details className="mb-3 border-y border-line lg:hidden"><summary className="min-h-[44px] flex items-center font-bold cursor-pointer">Their line-up</summary><Opponents roster={details.opponentRoster} /></details>
-                    )}
-                    {details.opponentRoster && <div className="hidden lg:block"><h3 className="heading pb-1">Their line-up</h3><Opponents roster={details.opponentRoster} /></div>}
-                </div>
-                <div className="space-y-2" data-roster>
-                    {ranked.map(g => {
-                        const unfit = g.condition < EXHAUSTED_BELOW; const slot = slotOf(g);
-                        return (
-                            <GoatOption key={g.id} goat={g} captainId={farm.captainId} on={!!slot} disabled={unfit} onPick={() => pick(g)}>
-                                <span className="flex flex-wrap gap-x-3 text-sm text-mute">{stats.map(k => <span key={k}>{k === 'condition' ? 'FIT' : k} <strong className={roleOf(active).bonuses.includes(k) ? 'text-kit' : 'text-ink'}>{k === 'condition' ? g.condition : g.attributes[k]}</strong></span>)}<span>{unfit ? 'too tired' : <Fitness value={g.condition} />}</span><span>{g.morale}% morale</span></span>
-                                {slot && <span className="block text-sm font-bold text-kit">{roleOf(slot).name}</span>}
-                            </GoatOption>
-                        );
-                    })}
-                    {goats.length === 0 && <p className="text-mute">You have no goats to play.</p>}
-                </div>
-            </div>
-        </Sheet>
-    );
-};
-const Opponents = ({ roster }) => <ul>{roster.map((g, i) => <li key={i} className="flex justify-between gap-3 py-2 border-t border-line"><span><strong>{g.name}</strong> <span className="text-mute">{tacticalRoles[g.assignedRole]?.name}</span></span><strong>{g.scoutRating}</strong></li>)}</ul>;
 
 export const SeasonSummaryModal = ({ data, onContinue }) => {
     const moved = data.promoRelStatus && data.promoRelStatus !== 'Retained' ? data.promoRelStatus : null;

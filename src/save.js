@@ -7,6 +7,7 @@
 
 import { ensureIdCounterAbove, ensureUniqueTeamNames, upgradeGoat } from './utils';
 import { RULES_VERSION, startingQuality } from './rules';
+import { generateOpponentRoster } from './engine';
 
 export const SAVE_KEY = 'GHM_SAVE';         // manual save (Save button)
 export const AUTOSAVE_KEY = 'GHM_AUTOSAVE'; // written automatically as you play
@@ -60,6 +61,10 @@ export const deserializeGame = (raw) => {
     l.nationalCup.nextMatchDate = reviveDate(l.nationalCup.nextMatchDate);
     l.worldCup.nextMatchDate = reviveDate(l.worldCup.nextMatchDate);
     l.championsBleat.nextMatchDate = reviveDate(l.championsBleat.nextMatchDate);
+
+    // A waiting match needs an opposing line-up
+    const match = l.competition?.details;
+    if (match && !match.opponentRoster) match.opponentRoster = generateOpponentRoster(match.opponentQuality || 50, match.requiredGoats || 3, l.goats);
 
     // Older versions scheduled Champions Bleat matches on Wednesdays (clashing with the cup).
     // Move them to the Tuesday before, but only if that Tuesday hasn't already passed,

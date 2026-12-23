@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const { read, beginCareer, setUpTeam, go, gameButton } = require('./helpers.cjs');
+const { read, beginCareer, setUpTeam, go, gameButton, playMatch } = require('./helpers.cjs');
 // Run against the production build: npm run build && npx vite preview --port 4173, then: node scripts/test-save-load.cjs
 const URL = process.env.GAME_URL || 'http://localhost:4173/goats/';
 const results = [];
@@ -78,6 +78,11 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   await screens(); await go(p, 'club', 'manager');
   await advance(1);
   check('Old-format save loads and plays', await today() === '2027-03-06');
+  // A match that was waiting in an older save, from before opponents had line-ups
+  await p.waitForTimeout(700);
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); delete s.competition.details.opponentRoster; s.matchHistory.forEach(m => delete m.report); s.goats.forEach(g => delete g.form); localStorage.setItem('GHM_AUTOSAVE', JSON.stringify(s)); });
+  await p.reload(); await p.click(`[data-save-slot="${AUTO}"] button`); await playMatch(p); await p.waitForTimeout(700);
+  check('A match waiting in an older save can be played', (await read(p)).matchHistory[0].report.rounds.length === 3);
 
   // Career from before the economy rework: keeps squad, money and trophies, moves to the new rules
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE'));

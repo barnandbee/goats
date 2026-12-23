@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Section } from '../components/Shared';
+import { PastMatch } from './MatchDay';
 import { calcAWMP } from '../utils';
 import { leagueStructure } from '../constants';
 import { getFixtures, sortTable, daysBetween, isMatchPending } from '../planner';
@@ -31,17 +32,22 @@ export const LeagueTable = ({ table, farmName, margins = false }) => (
 );
 
 const RESULT = { W: 'Won', D: 'Drew', L: 'Lost' };
-export const Results = ({ history }) => (
-    <ul>
-        {history.map(m => (
-            <li key={m.id} className="grid grid-cols-[44px_minmax(0,1fr)_auto] gap-2 py-2 border-t border-line">
-                <strong className={m.result === 'W' ? 'text-kit' : 'text-mute'}>{RESULT[m.result]}</strong>
-                <span>{m.opponent} <span className="text-mute text-sm block">{m.competitionName}, {shortDate(m.date)}</span></span>
-                <strong className="whitespace-nowrap">{m.pScore} to {m.oScore}</strong>
-            </li>
-        ))}
-    </ul>
-);
+// Recent matches open a full report
+export const Results = ({ history, farmName }) => {
+    const [open, setOpen] = useState(null);
+    return (
+        <>
+            <ul>
+                {history.map(m => {
+                    const row = 'w-full text-left grid grid-cols-[44px_minmax(0,1fr)_auto] gap-2 py-2';
+                    const content = <><strong className={m.result === 'W' ? 'text-kit' : 'text-mute'}>{RESULT[m.result]}</strong><span>{m.opponent} <span className="text-mute text-sm block">{m.competitionName}, {shortDate(m.date)}</span></span><strong className={`whitespace-nowrap ${m.report ? 'underline underline-offset-4' : ''}`}>{m.pScore} to {m.oScore}</strong></>;
+                    return <li key={m.id} className="border-t border-line">{m.report ? <button type="button" className={`${row} hover:bg-panel`} onClick={() => setOpen(m)} data-past-match>{content}</button> : <div className={row}>{content}</div>}</li>;
+                })}
+            </ul>
+            {open && <PastMatch match={open} farmName={farmName} onClose={() => setOpen(null)} />}
+        </>
+    );
+};
 
 const cupStatus = (state) => {
     const rows = [];
@@ -86,7 +92,7 @@ export const MatchesScreen = ({ state, onEnterExhibition }) => {
                 <div className="space-y-7">
                     {history.length > 0 && (
                         <Section title="Results">
-                            <Results history={allResults ? history : history.slice(0, 5)} />
+                            <Results history={allResults ? history : history.slice(0, 5)} farmName={state.farm.name} />
                             {history.length > 5 && <Button kind="quiet" className="w-full mt-2" onClick={() => setAllResults(!allResults)}>{allResults ? 'Show fewer' : `Show all ${history.length}`}</Button>}
                         </Section>
                     )}

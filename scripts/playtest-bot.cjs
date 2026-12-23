@@ -38,12 +38,28 @@ const pageStep = () => {
     }
     if (kind === 'result') return click(footer, 'match-continue');
     if (kind === 'match') {
+        if (modal.querySelector('[data-start]')) { // team talk
+            const talk = all('[data-talk]', modal); const plans = all('[data-approach] [data-option]', modal);
+            if (!modal.querySelector('[data-talk][aria-pressed="true"]') && Math.random() < 0.8) return click(talk[Math.floor(Math.random() * 3)], 'match-talk');
+            if (Math.random() < 0.3) return click(plans[Math.floor(Math.random() * 3)], 'match-approach');
+            return click(modal.querySelector('[data-start]'), 'match-start');
+        }
         const slots = all('[data-slot]', modal).length; const picked = all('[data-roster] [aria-pressed="true"]', modal).length;
         const free = all('[data-roster] [aria-pressed="false"]:not([disabled])', modal)[0]; // best goats come first
         if (picked < slots && free) return click(free, 'match-select-goat');
-        const start = modal.querySelector('[data-start]');
-        if (!start) return click(modal.querySelector('[data-forfeit="sure"]'), 'match-forfeit');
-        return start.disabled ? click(modal.querySelector('[data-forfeit="ask"]'), 'match-forfeit-ask') : click(start, 'match-start');
+        if (modal.querySelector('[data-forfeit="sure"]')) return click(modal.querySelector('[data-forfeit="sure"]'), 'match-forfeit');
+        if (!picked) return click(modal.querySelector('[data-forfeit="ask"]'), 'match-forfeit-ask');
+        return Math.random() < 0.3 ? click(modal.querySelector('[data-skip-match]'), 'match-skip') : click(modal.querySelector('[data-to-talk]'), 'match-to-talk');
+    }
+    if (kind === 'live') {
+        const pick = (sel) => { const l = all(sel, modal); return l[Math.floor(Math.random() * l.length)]; };
+        if (modal.querySelector('[data-to-report]')) return click(modal.querySelector('[data-to-report]'), 'live-report');
+        if (Math.random() < 0.05) return click(modal.querySelector('[data-skip-match]'), 'live-skip');
+        if (modal.querySelector('[data-skip-round]')) return click(modal.querySelector('[data-skip-round]'), 'live-end-round');
+        if (modal.querySelector('[data-sub]')) return click(pick('[data-sub]'), 'live-swap');
+        if (modal.querySelector('[data-swap]') && Math.random() < 0.5) return click(pick('[data-swap]'), 'live-open-bench');
+        if (Math.random() < 0.4) return click(pick('[data-approach] [data-option]'), 'live-approach');
+        return click(modal.querySelector('[data-next-round]'), 'live-next-round');
     }
     if (kind === 'season') return click(footer, 'next-season');
     if (kind === 'sponsor') return click(modal.querySelector('[data-offer="accept"]'), 'sponsor-accept');
@@ -187,7 +203,7 @@ const playRun = async (browser, run) => {
         console.log(`\n=== Run ${r.run} ===`);
         r.log.forEach(l => console.log('  ' + l));
         console.log('  actions: ' + JSON.stringify(r.counts));
-        console.log(`  matches: ${r.counts['match-start'] || 0}, forfeits: ${r.counts['match-forfeit'] || 0}, Continue taps: ${r.counts['continue'] || 0}, World Cup setups: ${r.counts['wc-confirm'] || 0}`);
+        console.log(`  matches: ${r.counts['match-continue'] || 0} (${r.counts['match-start'] || 0} live, ${r.counts['live-swap'] || 0} swaps), forfeits: ${r.counts['match-forfeit'] || 0}, Continue taps: ${r.counts['continue'] || 0}, World Cup setups: ${r.counts['wc-confirm'] || 0}`);
         if (r.final) console.log(`  ended: season ${r.final.league.seasonNumber}, ${new Date(r.final.date).toDateString()}, league ${r.final.farm.leagueLevel}`);
         for (const [k, v] of r.findings) console.log(`  FINDING: ${k}  [${v}]`);
         for (const e of r.errors) console.log(`  ERROR: ${e}`);

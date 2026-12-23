@@ -92,6 +92,7 @@ export const GoatPage = ({ goat, state, owned, backTo, onBack, onTrain }) => {
                         <GrowthBar goat={goat} tall />
                     </div>
                     <div className={`${row} flex flex-wrap justify-between gap-3`}><Fact label="Age" value={goat.age} /><Fact label="Fitness" value={`${goat.condition}%`} /><Fact label="Morale" value={`${goat.morale}%`} /><Fact label="Value" value={money(goat.value)} /></div>
+                    {goat.form?.length > 0 && <div className={`${row} flex justify-between gap-3`} data-form><span className="text-mute">Match ratings, latest first</span><strong>{goat.form.map(n => n.toFixed(1)).join(', ')}</strong></div>}
                     {goat.traits.map(t => <div key={t.name} className={row}><div className="font-bold">{t.name}</div><div className="text-sm text-mute">{t.desc} {TRAIT_EFFECTS[t.name] && <span className="text-ink">{TRAIT_EFFECTS[t.name].text}.</span>}</div></div>)}
                     {owned && (
                         <div className={row}>

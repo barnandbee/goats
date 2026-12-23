@@ -135,13 +135,13 @@ export const goatPower = (goat, keyAttributes, bonuses = []) => {
     return raw * conditionFactor(goat) * moraleFactor(goat);
 };
 
-// lineup: [{ goat, bonuses }]. Returns the team's score before luck.
-export const teamPower = (lineup, keyAttributes, { captainId = null, motivation = 5 } = {}) => {
+// lineup: [{ goat, bonuses }]. Returns each goat's score before luck.
+export const lineupPowers = (lineup, keyAttributes, { captainId = null, motivation = 5 } = {}) => {
     const captain = lineup.some(({ goat }) => captainId && goat.id === captainId) ? CAPTAIN_BONUS : 0;
-    return lineup.reduce((total, { goat, bonuses }) => {
+    return lineup.map(({ goat, bonuses }) => {
         const mates = lineup.filter(o => o.goat !== goat).flatMap(o => traitsOf(o.goat)).reduce((t, e) => t + (e.team || 0), 0);
-        return total + goatPower(goat, keyAttributes, bonuses) * (1 + captain + mates + motivationBonus(motivation));
-    }, 0);
+        return goatPower(goat, keyAttributes, bonuses) * (1 + captain + mates + motivationBonus(motivation));
+    });
 };
 
 export const matchFatigue = (goat) => Math.round(20 - Math.min(50, goat.attributes.STA) * 0.18); // 11 (fit) to 20

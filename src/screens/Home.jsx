@@ -125,7 +125,7 @@ export const Home = ({ state, wide, stopNote, onOpen, onSelectGoat, onEnterExhib
             </div>
             <div className="space-y-7 col-span-2 xl:col-span-1">
                 <Section title={league.name}><LeagueTable table={state.leagueTables[state.farm.leagueLevel]} farmName={state.farm.name} /></Section>
-                {state.matchHistory?.length > 0 && <Section title="Results"><Results history={state.matchHistory.slice(0, 4)} /></Section>}
+                {state.matchHistory?.length > 0 && <Section title="Results"><Results history={state.matchHistory.slice(0, 4)} farmName={state.farm.name} /></Section>}
                 {newsList}
             </div>
         </div>

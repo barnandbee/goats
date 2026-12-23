@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { House, ChartNoAxesColumn, Trophy, Shield } from 'lucide-react';
 
+import { beginMatch, playRound, endRound, planSwap } from './match';
 import { startCompetition, generateOpponentRoster, generateRivalMarketGoats } from './engine';
 import { createNewGame, startNextSeason, appointCaptain } from './career';
 import { getUniqueId, resolveGoatName, checkGlobalAchievements, recalculateValue, applyTeamRename, isTeamNameTaken } from './utils';
@@ -12,13 +13,14 @@ import { writeSave, readSave, SAVE_KEY, AUTOSAVE_KEY } from './save';
 
 import { useIsWide } from './useIsWide';
 import { Notification } from './components/Shared';
-import { RivalOfferModal, FormationModal, MatchModal, SeasonSummaryModal, SponsorshipModal, CaptainModal, DiceModal, WorldCupModal } from './components/Modals';
+import { RivalOfferModal, FormationModal, SeasonSummaryModal, SponsorshipModal, CaptainModal, DiceModal, WorldCupModal } from './components/Modals';
 import { StartScreen } from './screens/Start';
 import { Home } from './screens/Home';
 import { HerdScreen, GoatPage, GoatActions } from './screens/Herd';
 import { TrainingScreen } from './screens/Training';
 import { MatchesScreen } from './screens/Matches';
 import { ClubScreen } from './screens/Club';
+import { PreMatch, LiveMatch, MatchResult } from './screens/MatchDay';
 
 const HornsIcon = ({ size = 22 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 6c0 4 2 5 3 6l1 6 3 2 3-2 1-6c1-1 3-2 3-6" /><path d="M9 10c1-1 5-1 6 0" /></svg>;
 const NAV = [{ id: 'home', name: 'Home', icon: House }, { id: 'herd', name: 'Herd', icon: HornsIcon }, { id: 'training', name: 'Training', icon: ChartNoAxesColumn }, { id: 'matches', name: 'Matches', icon: Trophy }, { id: 'club', name: 'Club', icon: Shield }];
@@ -207,7 +209,7 @@ export default function App() {
     const handleTraining = (id, changes) => setGameState(p => ({ ...p, goats: p.goats.map(g => (id === null || g.id === id ? { ...g, ...changes } : g)) }));
     const handleExhibition = (c) => setGameState(p => {
         const quality = LEAGUE_QUALITY[p.farm.leagueLevel]; const { requiredGoats = 3, keyAttributes = ['AGI', 'STA', 'FOR'] } = c.details || {};
-        return { ...p, competition: { id: 'exhibition', isActive: true, stage: 'select', prize: 0, details: { title: c.name, opponentName: `${c.name} All-Stars`, opponentQuality: quality, opponentRoster: generateOpponentRoster(quality, requiredGoats), requiredGoats, keyAttributes } } };
+        return { ...p, competition: { id: 'exhibition', isActive: true, stage: 'select', prize: 0, details: { title: c.name, opponentName: `${c.name} All-Stars`, opponentQuality: quality, opponentRoster: generateOpponentRoster(quality, requiredGoats, p.goats), requiredGoats, keyAttributes } } };
     });
     const handleRenameTeam = (name) => {
         if (isTeamNameTaken(gameState, name)) { showNotification(`${name} is already the name of another team`, 'error'); return; }
@@ -232,8 +234,14 @@ export default function App() {
     const setupDone = !gameState.needsWorldCupSetup && !gameState.needsFormationSelection && !gameState.needsCaptainSelection;
     const matchGoats = competition?.id === 'worldCup' ? gameState.goats.filter(g => gameState.worldCup.playerSquadIds.includes(g.id)) : gameState.goats;
     // One dialog at a time, most urgent first
-    const dialog = competition?.isActive ? <MatchModal key={competition.stage} competition={competition} farm={gameState.farm} goats={matchGoats}
-            onStart={(lineup, forfeit) => setGameState(p => checkGlobalAchievements(startCompetition(p, lineup, forfeit)))} onFinish={() => setGameState(p => ({ ...p, competition: null }))}
+    const settle = (lineup, forfeit = false) => setGameState(p => (p.competition?.stage === 'result' ? p : checkGlobalAchievements(startCompetition(p, lineup, forfeit))));
+    const dialog = competition?.isActive && competition.stage === 'result' ? <MatchResult state={gameState} onFinish={() => setGameState(p => ({ ...p, competition: null }))} />
+        : competition?.isActive && competition.stage === 'live' ? <LiveMatch key={competition.live.rounds.length} state={gameState} goats={matchGoats} onFinish={() => settle(null)}
+            onRoundOver={() => setGameState(p => (p.competition?.live?.phase === 'playing' ? endRound(p) : p))}
+            onNextRound={(approach) => setGameState(p => (p.competition?.live?.phase === 'break' ? playRound(p, approach) : p))}
+            onPlanSwap={(slot, id) => setGameState(p => planSwap(p, slot, id))} />
+        : competition?.isActive ? <PreMatch state={gameState} goats={matchGoats} wide={wide} onForfeit={() => settle({}, true)} onSkip={(lineup) => settle(lineup)}
+            onStart={(lineup, talk, approach) => setGameState(p => (p.competition?.stage === 'select' ? playRound(beginMatch(p, lineup, talk), approach) : p))}
             onClose={() => setGameState(p => ({ ...p, competition: p.competition.id === 'exhibition' ? null : { ...p.competition, isActive: false } }))} />
         : gameState.needsWorldCupSetup ? <WorldCupModal goats={gameState.goats} playerCountry={gameState.worldCup?.playerCountry} onConfirm={handleWorldCupConfirm} />
         : !competition && gameState.needsFormationSelection ? <FormationModal current={gameState.farm.formation} onConfirm={(formation) => setGameState(p => ({ ...p, farm: { ...p.farm, formation }, needsFormationSelection: false }))} />

@@ -1,6 +1,7 @@
 import { getUniqueId, generateStat, createGoatAt, calcAWMP, recalculateValue, getHerdAverages, createYouthIntake, isPrime } from './utils';
-import { LEAGUE_CASH, LEAGUE_FAN_BOOST, QUALITY_TO_STAT, MATCH_PRIZE, INTENSITIES, EXHAUSTED_BELOW, RECOVERED_AT, FULL_KNOWLEDGE, leagueStat, isWonderKid, nextSeasonQuality, getAbility, tierName, growthChance, getDifficulty, teamPower, matchLuck, nousBonus, rivalScore, matchFatigue, moraleChange, shopIncomePerFan, kitIncomePerFan } from './rules';
-import { trainingRegimes, tacticalRoles, rivalHerdNames, europeanTeams, leagueStructure, competitionAttributes, corporateSponsors } from './constants';
+import { LEAGUE_CASH, LEAGUE_FAN_BOOST, QUALITY_TO_STAT, MATCH_PRIZE, INTENSITIES, EXHAUSTED_BELOW, RECOVERED_AT, FULL_KNOWLEDGE, leagueStat, isWonderKid, nextSeasonQuality, getAbility, tierName, growthChance, getDifficulty, rivalScore, moraleChange, shopIncomePerFan, kitIncomePerFan } from './rules';
+import { beginMatch, playOut, matchScore, getReport, liveCondition } from './match';
+import { trainingRegimes, rivalHerdNames, europeanTeams, leagueStructure, competitionAttributes, corporateSponsors } from './constants';
 
 // Free agents are around the standard of your league. A better scouting eye judges their potential more tightly.
 export const generateMarketGoats = (leagueLevel = 5, scouting = 5) => Array.from({ length: generateStat(3, 10) }, () => {
@@ -17,13 +18,18 @@ export const generateRivalMarketGoats = (leagueLevel = 5) => Array.from({ length
     return goat;
 });
 
-export const generateOpponentRoster = (qualityScore, reqGoats) => {
-    const roles = ['vanguard', 'anchor', 'scout', 'solo', 'solo'];
+// herd: your goats, so nobody on the other side shares a name with them (the commentary would be a mess)
+export const generateOpponentRoster = (qualityScore, reqGoats, herd = []) => {
+    const roles = ['vanguard', 'anchor', 'scout', 'solo', 'solo']; const taken = new Set(herd.map(g => g.name));
     return Array.from({ length: reqGoats }, (_, i) => {
-        const g = createGoatAt(qualityScore * QUALITY_TO_STAT);
+        let g = createGoatAt(qualityScore * QUALITY_TO_STAT);
+        for (let tries = 0; taken.has(g.name) && tries < 20; tries++) g = createGoatAt(qualityScore * QUALITY_TO_STAT);
+        taken.add(g.name);
         return { ...g, assignedRole: roles[i] || 'solo', scoutRating: Math.round(getAbility(g)) };
     });
 };
+
+const REPORTS_KEPT = 30;
 
 const describeGains = (gains) => Object.entries(gains).map(([attr, n]) => `+${n} ${attr}`).join(' ');
 
@@ -192,7 +198,7 @@ export const advanceDay = (prev) => {
                 const opp = pLeagueTable.find(t => t.name !== prev.farm.name && !playerTeam.opponentsPlayed.includes(t.name));
                 if (opp) {
                     const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
-                    const roster = generateOpponentRoster(opp.quality, 3);
+                    const roster = generateOpponentRoster(opp.quality, 3, prev.goats);
                     competition = { id: 'league', isActive: true, stage: 'select', prize: MATCH_PRIZE.league(prev.farm.leagueLevel), details: { title: 'League Fixture', opponentName: opp.name, opponentQuality: opp.quality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
                 }
             }
@@ -207,15 +213,15 @@ export const advanceDay = (prev) => {
                 case 'Final': baseQ = generateStat(85, 100); break;
             }
             const oppQuality = Math.min(100, Math.max(1, baseQ));
-            const roster = generateOpponentRoster(oppQuality, 3);
+            const roster = generateOpponentRoster(oppQuality, 3, prev.goats);
             competition = { id: 'cup', isActive: true, stage: 'select', prize: MATCH_PRIZE.cup(prev.farm.leagueLevel), details: { title: `Goat Association Cup - ${prev.nationalCup.currentRound}`, opponentName: prev.nationalCup.nextOpponent, opponentQuality: oppQuality, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
         } else if (prev.championsBleat?.isActive && isDue(prev.championsBleat.nextMatchDate)) {
             const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
-            const roster = generateOpponentRoster(98, 3);
+            const roster = generateOpponentRoster(98, 3, prev.goats);
             competition = { id: 'bleat', isActive: true, stage: 'select', prize: MATCH_PRIZE.bleat(), details: { title: `The Champions Bleat - ${prev.championsBleat.currentRound}`, opponentName: prev.championsBleat.nextOpponent, opponentQuality: 98, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
         } else if (prev.worldCup?.isActive && isDue(prev.worldCup.nextMatchDate)) {
             const attrs = [...competitionAttributes].sort(() => 0.5 - Math.random()).slice(0, 3);
-            const roster = generateOpponentRoster(94, 3);
+            const roster = generateOpponentRoster(94, 3, prev.goats);
             competition = { id: 'worldCup', isActive: true, stage: 'select', prize: MATCH_PRIZE.worldCup(prev.farm.leagueLevel), details: { title: `Goat World Cup - ${prev.worldCup.currentRound}`, opponentName: prev.worldCup.nextOpponent, opponentQuality: 94, requiredGoats: 3, keyAttributes: attrs, opponentRoster: roster } };
         }
     }
@@ -227,29 +233,26 @@ export const advanceDay = (prev) => {
     };
 };
 
-export const startCompetition = (prev, tacticalAssignments, isForfeit = false) => {
-    const { details, prize, id } = prev.competition;
+// Settles a match: awards, tables, cups, morale and fitness. Uses the live match if it has been played,
+// otherwise plays the given line-up straight through at a steady pace.
+export const startCompetition = (state, lineup, isForfeit = false) => {
+    const prev = isForfeit ? state : playOut(state.competition.live ? state : beginMatch(state, lineup));
+    const { details, prize, id, live } = prev.competition;
     const difficulty = getDifficulty(prev);
-    const { tacticalNous = 5, motivation = 5 } = prev.herder.stats || {};
-    
-    const opponentTeam = details.opponentRoster || generateOpponentRoster(details.opponentQuality, details.requiredGoats);
+    const { motivation = 5 } = prev.herder.stats || {};
 
-    let oScore = 0; let pScore = 0; let win; let playerTeamIds = [];
+    let oScore = 150; let pScore = 0; let win = 'opponent'; let report = null;
+    const tacticalAssignments = {}; // who started where
 
-    if (isForfeit) {
-        oScore = 150; pScore = 0; win = 'opponent';
-    } else {
-        const rivalPower = teamPower(opponentTeam.map(goat => ({ goat, bonuses: tacticalRoles[goat.assignedRole]?.bonuses || [] })), details.keyAttributes) * difficulty.rival;
-        oScore = Math.max(1, Math.round(rivalPower + matchLuck(rivalPower)));
-
-        const lineup = Object.entries(tacticalAssignments).filter(([, goat]) => goat)
-            .map(([slotKey, goat]) => ({ goat: prev.goats.find(g => g.id === goat.id) || goat, bonuses: tacticalRoles[slotKey.split('_')[1]].bonuses }));
-        const power = teamPower(lineup, details.keyAttributes, { captainId: prev.farm.captainId, motivation }) * (1 + nousBonus(tacticalNous));
-        pScore = Math.max(1, Math.round(power + matchLuck(power)));
-
+    if (!isForfeit) {
+        const score = matchScore(live);
+        pScore = Math.max(1, score.p); oScore = Math.max(1, score.o);
         if (id === 'league' && pScore === oScore) win = 'draw'; else win = pScore >= oScore ? 'player' : 'opponent';
-        playerTeamIds = Object.values(tacticalAssignments).filter(Boolean).map(g => g.id);
+        report = getReport(prev.competition);
+        Object.entries(live.starters).forEach(([slot, goatId]) => { tacticalAssignments[slot] = prev.goats.find(g => g.id === goatId); });
     }
+    const playerTeamIds = report ? report.mine.map(g => g.id) : [];
+    const bestOfOurs = report ? [...report.mine].sort((a, b) => b.rating - a.rating)[0]?.id : null;
 
     const diff = Math.abs(pScore - oScore);
     const actualPrize = prev.herder.style.id === 'C' ? Math.round(prize * 1.05) : prize;
@@ -257,10 +260,12 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
     const updatedGoats = prev.goats.map(g => {
         if (isForfeit) return { ...g, morale: Math.max(0, g.morale - 20) };
         if (playerTeamIds.includes(g.id)) {
-            const tiredness = matchFatigue(g) - (prev.herder.style.id === 'C' ? 4 : 0);
+            const mark = report.mine.find(x => x.id === g.id).rating;
+            // The best of your goats is pleased with itself. Goats told to win take a defeat harder.
+            const mood = (win === 'player' ? 7 : win === 'draw' ? 1 : live.talk === 'demand' ? -11 : -7) + (g.id === bestOfOurs ? 3 : 0);
             const played = {
-                ...g, condition: Math.max(0, g.condition - tiredness),
-                morale: moraleChange(g, win === 'player' ? 7 : win === 'draw' ? 1 : -7, motivation),
+                ...g, condition: liveCondition(live, g), form: [mark, ...(g.form || [])].slice(0, 5),
+                morale: moraleChange(g, mood, motivation),
                 trainingBonus: Math.min(1.0, (g.trainingBonus || 0) + (win === 'player' ? 0.4 : 0.3)),
                 scoutKnowledge: Math.min(FULL_KNOWLEDGE, (g.scoutKnowledge ?? FULL_KNOWLEDGE) + 0.4)
             };
@@ -355,8 +360,8 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
             rec.managerAwards['Smooth Peach'] = (rec.managerAwards['Smooth Peach'] || 0) + 1;
         }
         
-        const matchGoats = playerTeamIds.map(id => prev.goats.find(g => g.id === id)).filter(Boolean);
-        if (matchGoats.some(g => g.age >= 10) && !rec.managerAwards['Not Obsolete Yet']) {
+        const matchGoats = Object.values(tacticalAssignments).filter(Boolean);
+        if (playerTeamIds.some(goatId => prev.goats.find(g => g.id === goatId)?.age >= 10) && !rec.managerAwards['Not Obsolete Yet']) {
             newsToday.unshift({ message: `💾 Not Obsolete Yet Award unlocked! Used a 10+ year old goat in a match.`, type: 'good' });
             rec.managerAwards['Not Obsolete Yet'] = (rec.managerAwards['Not Obsolete Yet'] || 0) + 1;
         }
@@ -388,8 +393,9 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
         if(!lge.goatsUsedThisSeason.includes(goatId)) lge.goatsUsedThisSeason.push(goatId);
     });
 
-    const newHistoryItem = { id: getUniqueId(), date: new Date(prev.date), competitionName: details.title, opponent: details.opponentName, result: win === 'player' ? 'W' : win === 'draw' ? 'D' : 'L', pScore, oScore };
-    const newMatchHistory = [newHistoryItem, ...(prev.matchHistory || [])];
+    const newHistoryItem = { id: getUniqueId(), date: new Date(prev.date), competitionName: details.title, opponent: details.opponentName, result: win === 'player' ? 'W' : win === 'draw' ? 'D' : 'L', pScore, oScore, ...(report ? { report } : {}) };
+    // Full reports are kept for recent matches only, to keep saves small
+    const newMatchHistory = [newHistoryItem, ...(prev.matchHistory || [])].map((m, i) => { if (i < REPORTS_KEPT || !m.report) return m; const old = { ...m }; delete old.report; return old; });
     let endOfMatchMoney = prev.money + (win === 'player' ? actualPrize : 0);
     let seasonSummaryData = null;
     let newWorldCup = prev.worldCup;
@@ -573,7 +579,7 @@ export const startCompetition = (prev, tacticalAssignments, isForfeit = false) =
 
     return { 
         ...prev, money: endOfMatchMoney, following: newFollowing, herder: newHerder, farm: newFarm,
-        competition: { ...prev.competition, stage: 'result', matchResult: { win, pScore, oScore } }, 
+        competition: { ...prev.competition, stage: 'result', live: null, matchResult: { win, pScore, oScore, report } }, 
         goats: updatedGoats, record: rec, leagueTables: allLeagueTables, league: lge, trophyCabinet: tro, 
         news: newsToday, championsBleat: bleat, nationalCup: nCup, worldCup: newWorldCup, matchHistory: newMatchHistory, 
         managerHistory, scheduledCompetitions: scheduledComps, seasonSummaryData 

@@ -7,12 +7,13 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 - `src/App.jsx`: top-level component. Holds `gameState`, the navigation, and which dialog is showing (one at a time, most urgent first).
 - `src/planner.js`: the Continue button (`continueGame` plays days until something needs the player), upcoming fixtures, and the "Needs you" list.
 - `src/rules.js`: every balance number: difficulty, league strength, goat values, potential, training growth, match performance, prizes. Change balance here, then run the simulator below.
+- `src/match.js`: live matches: team talks, approaches, swaps, round scores, ratings, opponent report. `src/commentary.js`: every line Clive and Nan say, and the event for each stat.
 - `src/career.js`: `createNewGame`, `appointCaptain`, `startNextSeason`.
-- `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (match resolution), `processEndOfSeason`, `generateMarketGoats`. Functions take the previous state and return a new one.
+- `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (settles a finished match, or plays one straight through), `processEndOfSeason`, `generateMarketGoats`. Functions take the previous state and return a new one.
 - `src/utils.js`: goat creation, ids (`getUniqueId`), value calculation, achievements (`checkGlobalAchievements`).
 - `src/constants.jsx`: names, teams, starting herds, manager styles, tactical roles.
 - `src/save.js`: save/load to `localStorage`. Two slots: `GHM_SAVE` (manual, written by the Save button) and `GHM_AUTOSAVE` (written by `App.jsx` half a second after every state change and when the tab is hidden or closed).
-- `src/screens/`: `Start`, `Home`, `Herd` (herd, market and goat page), `Training`, `Matches`, `Club` (buildings, manager, awards, saves).
+- `src/screens/`: `Start`, `Home`, `Herd` (herd, market and goat page), `Training`, `Matches`, `Club` (buildings, manager, awards, saves), `MatchDay` (line-up, live match, result).
 - `src/components/Shared.jsx`, `src/components/Modals.jsx`: shared pieces (buttons, segments, growth bar, `Sheet` dialog) and the dialogs.
 - `src/format.js`: money, dates (always UTC), stat names, kit colour. `src/awards.js`: award icons and descriptions.
 
@@ -38,6 +39,15 @@ Players' existing saves live in their browsers, so changes must stay compatible 
 `rulesVersion` marks which balance rules a save uses. `upgradeRules` in `src/save.js` converts careers from before the economy rework (no `rulesVersion`) to the current rules, keeping squad, money and trophies.
 
 The game as it was before the economy and UI overhaul is kept on the `version-spare` branch. Don't change that branch.
+
+## Match day
+
+- One round per tested stat. `competition.stage` goes `select` (line-up, team talk), `live`, `result`. `competition.live` holds the match in progress and is saved after every step, so a reload can't lose or re-roll a round.
+- Before each round the player picks an approach and may make one swap. Goats that come off can't return, and tiredness builds up round by round.
+- Decisions should be worth about 8-10% of the score: they tip close matches, and a much better herd still wins. `RIVAL_CRAFT` in `src/match.js` makes rivals a little stronger to balance that. Skipping plays the rest at a steady pace.
+- The scouting eye decides how much of the opponents is shown (`SCOUT_LEVELS`).
+- Commentary: Clive is a deadpan broadcaster, Nan is a retired champion goat who disapproves. No line repeats within a match. Don't use he/she for goats in the squad.
+- Results keep a full report for the last 30 matches (`REPORTS_KEPT` in `src/engine.js`). A goat's last five ratings are in `goat.form`.
 
 ## Game rules the code relies on
 
@@ -79,17 +89,19 @@ node scripts/playtest-bot.cjs 8 4            # 4 games of 8 seasons in parallel
 STRESS=1 node scripts/playtest-bot.cjs 6 4   # World Cup + Champions Bleat + cup + league in one season
 ```
 
-`scripts/test-features.cjs` checks the Continue button, the Dice of Destiny, difficulty, training plans, quick sales, unique team names in new games, club renaming, and the Top O' The World award.
+`scripts/test-features.cjs` checks the Continue button, match day, the Dice of Destiny, difficulty, training plans, quick sales, unique team names in new games, club renaming, and the Top O' The World award.
 
 All three test scripts run against the preview server above. Run them after any change to the engine or save code.
 
 ## Balance
 
-`scripts/simulate-careers.mjs` plays careers against the rules without a browser and reports how fast clubs climb, for three ways of running a club on each difficulty.
+`scripts/simulate-careers.mjs` plays careers against the rules without a browser and reports how fast clubs climb, for four ways of running a club on each difficulty.
 
 ```
 node scripts/simulate-careers.mjs 40 15 5 steady   # careers, seasons, starting league, difficulty
 ```
+
+`scripts/simulate-matches.mjs` shows how often good, bad and no decisions win against weaker and stronger herds. `scripts/match-players.mjs` holds the simulated players.
 
 Targets, starting in League 5: Brisk up to about 2 seasons per league, Steady 2-3 (up to 4 near the top), Long Haul 4-5. `develop` (training youngsters) must climb faster than `flip` (selling them) on Steady and Long Haul.
 

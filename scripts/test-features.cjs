@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const { read, settle, beginCareer, setUpTeam, go, gameButton } = require('./helpers.cjs');
+const { read, settle, beginCareer, setUpTeam, go, gameButton, playMatch } = require('./helpers.cjs');
 // Checks individual features that the playtest bot can't judge on its own.
 // Run against the production build: npm run build && npx vite preview --port 4173, then: node scripts/test-features.cjs
 const URL = process.env.GAME_URL || 'http://localhost:4173/goats/';
@@ -80,6 +80,45 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   check('A waiting match can be reopened with Play match', await page.locator('[data-continue="match"]').count() === 1);
   await page.click('[data-continue]');
   check('Continue does not skip a waiting match', await page.locator('[data-modal="match"]').count() === 1 && (await read(page)).date === r.date);
+
+  // Match day: line-up, team talk, three live rounds with decisions, report
+  const live = async () => (await read(page)).competition.live;
+  const names = r.competition.details.opponentRoster.map(g => g.name); const eye = r.herder.stats.scouting;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('[data-option="report"]');
+  const reportText = await page.locator('[data-opponent-report]').innerText();
+  check('Opponent report shows their goats and holds back what scouting has not found', names.every(n => reportText.includes(n)) && (eye >= 6 || (/Scouting eye 6/.test(reportText) && !/Their best/.test(await page.locator('[data-rounds]').innerText()))));
+  await page.click('[data-option="lineup"]');
+  for (let i = 0; i < 3; i++) await page.locator('[data-roster] [aria-pressed="false"]:not([disabled])').first().click();
+  check('No opponent shares a name with your goats', !names.some(n => r.goats.some(g => g.name === n)));
+  check('Three goats can be picked by hand', await page.locator('[data-roster] [aria-pressed="true"]').count() === 3);
+  await page.click('[data-to-talk]'); await page.click('[data-talk="calm"]'); await page.click('[data-start]');
+  await page.waitForTimeout(3300);
+  check('Commentary arrives line by line', await page.locator('[data-commentary] li').count() >= 2 && await page.locator('[data-commentary] li').count() < 8);
+  await settle(page); const first = await live();
+  check('Round one is saved while it is being played', first.phase === 'playing' && first.rounds.length === 1 && first.talk === 'calm');
+  await page.reload(); await page.click('[data-save-slot] button');
+  check('A reload goes back to the same match', await page.locator('[data-modal="live"]').count() === 1 && JSON.stringify((await live()).rounds) === JSON.stringify(first.rounds));
+  await page.click('[data-skip-round]');
+  await page.locator('[data-swap]').first().click(); const sub = await page.locator('[data-sub]').first().getAttribute('data-sub');
+  await page.locator('[data-sub]').first().click();
+  check('Only one swap is allowed before a round', await page.locator('[data-swap]').count() === 0 && await page.locator('[data-undo-swap]').count() === 1);
+  await page.click('[data-approach] [data-option="hard"]'); await page.click('[data-next-round]'); await settle(page);
+  const second = await live();
+  check('The swap and the approach count in round two', second.rounds[1].approach === 'hard' && second.rounds[1].mine.some(g => g.name === sub) && second.off.length === 1);
+  await page.click('[data-skip-round]');
+  check('A goat that came off cannot come back', (await page.locator('[data-swap]').first().click(), await page.locator('[data-sub]').evaluateAll((els, off) => els.every(e => e.dataset.sub !== off), r.goats.find(g => g.id === second.off[0]).name)));
+  await page.click('[data-next-round]'); await page.click('[data-skip-round]');
+  const board = await page.locator('[data-score]').allInnerTexts(); await page.click('[data-to-report]');
+  check('The report has the same score as the match', JSON.stringify(await page.locator('[data-modal="result"] [data-score]').allInnerTexts()) === JSON.stringify(board), board.join(' to '));
+  await settle(page); const played = await read(page); const mark = played.matchHistory[0].report;
+  check('Everyone who played gets a rating, a tired body and a place in the report', mark.mine.length === 4 && mark.mine.every(g => { const now = played.goats.find(x => x.name === g.name); return now.form[0] === g.rating && now.condition < r.goats.find(x => x.name === g.name).condition; }));
+  check('Round scores add up to the result', mark.rounds.reduce((t, x) => t + x[0], 0) === played.matchHistory[0].pScore && String(played.matchHistory[0].pScore) === board[0]);
+  await page.click('[data-modal="result"] button');
+  if (await page.locator('[data-offer]').count()) await page.locator('[data-offer]').first().click();
+  await go(page, 'matches'); await page.locator('[data-past-match]').first().click();
+  check('A past result opens its report', /Goat of the match/.test(await page.locator('[data-modal="past-match"]').innerText()));
+  await page.click('[data-modal="past-match"] [aria-label="Close"]');
   await page.close();
 
   // Team rename (unlocks after 100 matches): refuses an existing team's name, accepts a new one
@@ -127,9 +166,7 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
     localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
   await gameButton(p, 'load');
   await p.click('[data-continue]');
-  for (let i = 0; i < 3; i++) await p.locator('[data-roster] [aria-pressed="false"]:not([disabled])').first().click();
-  await p.click('[data-start]');
-  await p.click('[data-modal="result"] button');
+  await playMatch(p);
   await p.waitForTimeout(700);
   w = await save();
   const top = w.news.slice(0, 5).map(n => n.message);

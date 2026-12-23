@@ -22,4 +22,7 @@ const go = async (p, screen, tab) => {
 };
 const gameButton = async (p, action) => { await go(p, 'club', 'game'); await p.locator(`[data-game="${action}"]`).dispatchEvent('click'); };
 
-module.exports = { read, settle, beginCareer, setUpTeam, go, gameButton };
+// Plays the waiting match to the end: picks a side, skips to the result and closes it
+const playMatch = async (p) => { await p.click('[data-pick-best]'); await p.click('[data-skip-match]'); await p.click('[data-modal="result"] button'); };
+
+module.exports = { read, settle, beginCareer, setUpTeam, go, gameButton, playMatch };
