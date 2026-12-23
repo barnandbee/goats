@@ -1,79 +1,68 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { DollarSign, Moon, Home, Shield, Users, Sun, Megaphone, ShoppingCart, Trophy, Save, Upload, FilePlus2, Info } from 'lucide-react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { House, ChartNoAxesColumn, Trophy, Shield } from 'lucide-react';
 
-import { advanceDay, startCompetition, generateOpponentRoster } from './engine';
+import { startCompetition, generateOpponentRoster, generateRivalMarketGoats } from './engine';
 import { createNewGame, startNextSeason, appointCaptain } from './career';
 import { getUniqueId, resolveGoatName, checkGlobalAchievements, recalculateValue, applyTeamRename, isTeamNameTaken } from './utils';
 import { LEAGUE_QUALITY, quickSalePrice } from './rules';
-
-import { Notification } from './components/Shared';
+import { continueGame, playDay, getFixtures, isMatchPending, daysBetween } from './planner';
+import { worldCupTeams } from './constants';
+import { kitRgb, money, plural, shortDate, weekday } from './format';
 import { writeSave, readSave, SAVE_KEY, AUTOSAVE_KEY } from './save';
-import { GoatProfile, RivalOfferModal, FormationSelectorModal, CompetitionModal, SeasonSummaryModal, SponsorshipOfferModal, CaptainSelectorModal, DiceOfDestinyModal, WorldCupSetupModal } from './components/Modals';
-import { CharacterCreation, Dashboard, ManagerProfileScreen, FollowingScreen, HerdList, GoatMarketScreen, PastureManagementScreen, CompetitionsScreen, AboutScreen } from './screens/Screens';
 
-export const worldCupTeams = [
-    "Argentina Pampas", "France Chamonix", "Brazil Pantanal", "England New Forest",
-    "Belgium Ardennes", "Portugal Algarve", "Netherlands Veluwe", "Spain Andalusia",
-    "Italy Tuscany", "Croatia Dalmatia", "USA Yellowstone", "Colombia Andes",
-    "Morocco Atlas", "Switzerland Alps", "Uruguay Grasslands", "Germany Black Forest",
-    "Senegal Savannah", "Japan Hokkaido", "Denmark Jutland", "Mexico Sonora",
-    "Sweden Lapland", "South Korea Jeju", "Poland Tatra", "Iran Zagros",
-    "Serbia Balkans", "Wales Snowdonia", "Ukraine Steppe", "Peru Sacred Valley",
-    "Australia Outback", "Ecuador Galapagos", "Scotland Highlands", "Canada Rockies"
-];
+import { useIsWide } from './useIsWide';
+import { Notification } from './components/Shared';
+import { RivalOfferModal, FormationModal, MatchModal, SeasonSummaryModal, SponsorshipModal, CaptainModal, DiceModal, WorldCupModal } from './components/Modals';
+import { StartScreen } from './screens/Start';
+import { Home } from './screens/Home';
+import { HerdScreen, GoatPage, GoatActions } from './screens/Herd';
+import { TrainingScreen } from './screens/Training';
+import { MatchesScreen } from './screens/Matches';
+import { ClubScreen } from './screens/Club';
 
-const Header = ({ herder, farm, money, date, onAdvanceDay, hasPendingMatch }) => (
-    <header className="bg-gray-800 text-white p-3 shadow-lg flex flex-wrap justify-between items-center sticky top-0 z-30 border-b border-gray-700">
-        <div className="mb-2 md:mb-0"><h1 className="text-xl font-bold text-green-400">{farm}</h1><p className="text-sm text-gray-300">Herder: {herder}</p></div>
-        <div className="flex items-center space-x-4">
-            <div className="text-center"><p className="text-lg font-semibold text-yellow-400 flex items-center"><DollarSign className="w-4 h-4 mr-1" /> ${money.toLocaleString()}</p></div>
-            <div className="text-center"><p className="text-sm text-gray-400">Date</p><p className="font-semibold">{date.toDateString()}</p></div>
-            <button onClick={onAdvanceDay} disabled={hasPendingMatch} className={`${hasPendingMatch ? 'bg-gray-600 cursor-not-allowed opacity-50' : 'bg-green-600 hover:bg-green-700'} text-white font-bold py-2 px-4 rounded-lg shadow-md transition transform flex items-center`}>
-                <Moon className="w-5 h-5 mr-2" /> {hasPendingMatch ? 'Match Pending' : 'Advance Day'}
-            </button>
-        </div>
-    </header>
-);
+const HornsIcon = ({ size = 22 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 6c0 4 2 5 3 6l1 6 3 2 3-2 1-6c1-1 3-2 3-6" /><path d="M9 10c1-1 5-1 6 0" /></svg>;
+const NAV = [{ id: 'home', name: 'Home', icon: House }, { id: 'herd', name: 'Herd', icon: HornsIcon }, { id: 'training', name: 'Training', icon: ChartNoAxesColumn }, { id: 'matches', name: 'Matches', icon: Trophy }, { id: 'club', name: 'Club', icon: Shield }];
 
-const Sidebar = ({ currentScreen, setScreen, onSave, onLoad, onNewGame }) => {
-    const navItems = [
-        { id: 'dashboard', label: 'Dashboard', icon: Home }, 
-        { id: 'manager', label: 'Manager Profile', icon: Shield }, 
-        { id: 'herd', label: 'My Herd', icon: Users }, 
-        { id: 'pastures', label: 'Pastures', icon: Sun }, 
-        { id: 'following', label: 'Following', icon: Megaphone }, 
-        { id: 'market', label: 'Goat Market', icon: ShoppingCart }, 
-        { id: 'competitions', label: 'Competitions', icon: Trophy },
-        { id: 'about', label: 'About', icon: Info }
-    ];
+const NavButtons = ({ current, onOpen, wide }) => NAV.map(({ id, name, icon: Icon }) => (
+    <button key={id} type="button" data-nav={id} aria-current={current === id ? 'page' : undefined} onClick={() => onOpen(id)} className={`${wide ? 'min-h-[44px] px-3' : 'flex flex-col items-center justify-center gap-1 h-[60px] text-[13px]'} transition-colors ${current === id ? 'text-kit font-bold' : `${wide ? 'text-ink' : 'text-mute'} font-medium hover:text-ink`}`}>
+        {!wide && <Icon size={22} strokeWidth={1.8} />}{name}
+    </button>
+));
+
+// Continue plays days until something needs the player. While a match is waiting it opens the match.
+const ContinueButton = ({ state, onContinue, wide }) => {
+    const pending = isMatchPending(state); const next = getFixtures(state)[0]; const days = next ? daysBetween(state.date, next.date) : 0;
+    const detail = pending ? `vs ${state.competition.details.opponentName}` : !next ? '' : days === 1 ? 'to tomorrow' : wide ? `to ${weekday(next.date)}` : `to ${weekday(next.date)}, ${plural(days, 'day')}`;
     return (
-        <aside className="w-16 md:w-56 bg-gray-800 text-white p-2 md:p-4 flex flex-col justify-between transition-all duration-300 border-r border-gray-700">
-            <div>
-                <div className="mb-8 text-center hidden md:block"><span className="text-2xl font-black text-green-400 italic">GHM<span className="text-white">2027</span></span></div>
-                <nav><ul>{navItems.map(item => (<li key={item.id} className="mb-2"><button onClick={() => setScreen(item.id)} className={`w-full flex items-center p-3 rounded-lg transition duration-200 ${currentScreen === item.id ? 'bg-green-600 text-white shadow-inner' : 'hover:bg-gray-700 text-gray-300'}`}><item.icon className="h-6 w-6 md:mr-3" /><span className="hidden md:inline font-semibold">{item.label}</span></button></li>))}</ul></nav>
-            </div>
-            <div className="space-y-2">
-                <button onClick={onSave} className="w-full flex items-center p-3 rounded-lg transition duration-200 text-gray-400 hover:bg-gray-700 hover:text-white"><Save className="h-6 w-6 md:mr-3" /><span className="hidden md:inline">Save</span></button>
-                <button onClick={onLoad} className="w-full flex items-center p-3 rounded-lg transition duration-200 text-gray-400 hover:bg-gray-700 hover:text-white"><Upload className="h-6 w-6 md:mr-3" /><span className="hidden md:inline">Load</span></button>
-                <button onClick={onNewGame} className="w-full flex items-center p-3 rounded-lg transition duration-200 text-gray-400 hover:bg-red-900 hover:text-white"><FilePlus2 className="h-6 w-6 md:mr-3" /><span className="hidden md:inline">New</span></button>
-            </div>
-        </aside>
+        <button type="button" onClick={onContinue} data-continue={pending ? 'match' : 'days'} className={`bg-ink hover:bg-white text-deep rounded-md flex items-center justify-between gap-3 min-h-[54px] px-[18px] ${wide ? 'min-h-[48px]' : 'w-full'}`}>
+            <span className={`font-extrabold whitespace-nowrap ${wide ? '' : 'text-[19px]'}`} style={{ fontStretch: '116%' }}>{pending ? 'Play match' : 'Continue'}</span><span className="text-sm font-medium truncate">{detail}</span>
+        </button>
     );
 };
 
 export default function App() {
     const [gameState, setGameState] = useState(null);
-    const [currentScreen, setScreen] = useState('dashboard');
-    const [selectedGoat, setSelectedGoat] = useState(null);
-    const [showDiceModal, setShowDiceModal] = useState(false);
+    const [screen, setScreen] = useState('home');
+    const [herdTab, setHerdTab] = useState('mine');
+    const [clubTab, setClubTab] = useState('buildings');
+    const [viewing, setViewing] = useState(null); // the goat whose page is open
+    const [stopNote, setStopNote] = useState(null); // why Continue stopped
+    const [poached, setPoached] = useState([]); // rival goats bought today
+    const [showDice, setShowDice] = useState(false);
     const [notification, setNotification] = useState({ message: null, type: null });
+    const wide = useIsWide();
+
+    // Rival clubs offer the same goats all day
+    const day = gameState?.date.getTime(); const leagueLevel = gameState?.farm.leagueLevel;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new day brings new goats
+    const rivalGoats = useMemo(() => (leagueLevel ? generateRivalMarketGoats(leagueLevel) : []), [day, leagueLevel]);
 
     useEffect(() => {
-        const fontLink = document.createElement('link'); fontLink.href = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800;900&display=swap'; fontLink.rel = 'stylesheet'; document.head.appendChild(fontLink);
-        const link = document.querySelector("link[rel~='icon']") || document.createElement('link'); link.type = 'image/svg+xml'; link.rel = 'icon'; link.href = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🐐</text></svg>'; document.getElementsByTagName('head')[0].appendChild(link);
+        const link = document.querySelector("link[rel~='icon']") || document.createElement('link'); link.type = 'image/svg+xml'; link.rel = 'icon'; link.href = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🐐</text></svg>'; document.head.appendChild(link);
     }, []);
 
-    const showNotification = (message, type = 'success') => { setNotification({ message, type }); setTimeout(() => setNotification({ message: null, type: null }), 4000); };
+    const noteTimer = useRef(null);
+    const showNotification = (message, type = 'success') => { setNotification({ message, type }); clearTimeout(noteTimer.current); noteTimer.current = setTimeout(() => setNotification({ message: null, type: null }), 4000); };
 
     // Autosave: write the game shortly after every change, and straight away when the tab is hidden or closed.
     const latestState = useRef(null);
@@ -95,7 +84,27 @@ export default function App() {
         return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onVisibility); };
     }, []);
     
+    // Moving around. Opening a goat keeps the place in the list behind it.
+    const listScroll = useRef(0);
+    const open = (id, tab) => {
+        setViewing(null); setScreen(id);
+        if (id === 'herd') setHerdTab(tab || 'mine');
+        if (id === 'club') setClubTab(tab || 'buildings');
+        window.scrollTo(0, 0);
+    };
+    const openGoat = (goat) => { listScroll.current = window.scrollY; setViewing(goat); requestAnimationFrame(() => window.scrollTo(0, 0)); };
+    const closeGoat = () => { setViewing(null); requestAnimationFrame(() => window.scrollTo(0, listScroll.current)); };
+    const resetView = () => { setViewing(null); setScreen('home'); setStopNote(null); setPoached([]); window.scrollTo(0, 0); };
+
+    const handleContinue = () => {
+        if (isMatchPending(gameState)) { setGameState(p => ({ ...p, competition: { ...p.competition, isActive: true } })); return; }
+        const { state, reason } = continueGame(gameState);
+        resetView(); setStopNote(reason?.text || null); setGameState(state);
+    };
+    const handleNextDay = () => { setPoached([]); setStopNote(null); setGameState(playDay(gameState)); };
+
     const handleStartGame = (profile) => {
+        resetView();
         setGameState(checkGlobalAchievements(createNewGame(profile)));
     };
 
@@ -109,12 +118,12 @@ export default function App() {
         if (missing) { showNotification('No saved game found', 'error'); return; }
         if (!state) { showNotification('Load Error: the saved game could not be read', 'error'); return; }
         if (gameState && !window.confirm('Load your manual save? You will go back to the point where you last pressed Save.')) return;
-        setSelectedGoat(null);
+        resetView();
         setGameState(checkGlobalAchievements(state)); showNotification('Loaded!');
     };
     const handleNewGame = () => {
         if (!window.confirm('Start a new game? Your current career is autosaved and can be continued from the start screen until the new game begins. Your manual save is kept.')) return;
-        setSelectedGoat(null); setScreen('dashboard');
+        resetView();
         setGameState(null);
     };
 
@@ -129,7 +138,7 @@ export default function App() {
                 } else {
                     const buffAmount = d1 === 5 ? 2 : 1; const gIndex = newGoats.findIndex(g => g.id === goatId);
                     if (gIndex > -1) {
-                        let goat = {...newGoats[gIndex]}; let attrsObj = {...goat.attributes};
+                        let goat = {...newGoats[gIndex], potential: {...newGoats[gIndex].potential}}; let attrsObj = {...goat.attributes};
                         Object.keys(attrsObj).forEach(attr => { attrsObj[attr] += buffAmount; goat.potential[attr] = Math.max(goat.potential[attr], attrsObj[attr]); });
                         goat.attributes = attrsObj; goat.value = recalculateValue(goat); newGoats[gIndex] = goat;
                         newsMsg = `🎲 SUCCESS! Double ${d1}. ${goat.name} gained +${buffAmount} to ALL attributes!`;
@@ -139,7 +148,7 @@ export default function App() {
 
             return checkGlobalAchievements({ ...p, money: newMoney, goats: newGoats, league: { ...p.league, hasRolledDiceThisSeason: true }, news: [{ message: newsMsg, type: isDisaster ? 'bad' : d1===d2 ? 'good' : 'bad' }, ...p.news] });
         });
-        setShowDiceModal(false);
+        setShowDice(false);
     };
 
     const handleUseTool = (goatId) => {
@@ -148,7 +157,7 @@ export default function App() {
             const newGoats = [...p.goats]; const gIndex = newGoats.findIndex(g => g.id === goatId);
             if (gIndex === -1) return p;
             
-            const goat = { ...newGoats[gIndex] };
+            const goat = { ...newGoats[gIndex], attributes: { ...newGoats[gIndex].attributes }, potential: { ...newGoats[gIndex].potential } };
             const attrs = ['AGI', 'STA', 'STR', 'SPD', 'FOR', 'SEL', 'DIG', 'BRV', 'DIS', 'INT', 'MYL', 'MQL', 'WQL'];
             const buffAttrs = attrs.sort(() => 0.5 - Math.random()).slice(0, 3);
             buffAttrs.forEach(attr => { goat.attributes[attr] += 1; goat.potential[attr] = Math.max(goat.potential[attr], goat.attributes[attr]); });
@@ -176,69 +185,93 @@ export default function App() {
         });
     };
 
-    if (!gameState) return <><CharacterCreation onStartGame={handleStartGame} onLoadGame={handleLoadGame} /><Notification message={notification.message} type={notification.type} onDismiss={()=>setNotification({message:null})} /></>;
-
-    const render = () => {
-        switch (currentScreen) {
-            case 'manager': return <ManagerProfileScreen herder={gameState.herder} difficulty={gameState.difficulty} farm={gameState.farm} farmMoney={gameState.money} league={gameState.league} record={gameState.record} trophies={gameState.trophyCabinet} historyArr={gameState.managerHistory} onRenameTeam={(newName) => { if (isTeamNameTaken(gameState, newName)) { showNotification(`${newName} is already the name of another team`, 'error'); return; } setGameState(p => applyTeamRename(p, newName)); }} onRenameManager={(newName) => setGameState(p => ({...p, herder: {...p.herder, name: newName}}))} onOpenDiceModal={() => setShowDiceModal(true)} />;
-            case 'following': return <FollowingScreen following={gameState.following} farmBuildings={gameState.farm.buildings} money={gameState.money} onUpgradeBuilding={(id, cost) => setGameState(p => checkGlobalAchievements({...p, money: Math.max(0, p.money - cost), farm: {...p.farm, buildings: {...p.farm.buildings, [id]: (p.farm.buildings[id] || 1) + 1}}}))} />;
-            case 'herd': return <HerdList goats={gameState.goats} captainId={gameState.farm.captainId} onSelectGoat={setSelectedGoat} onSellGoat={(g)=>setGameState(p=>checkGlobalAchievements({...p, money: p.money+quickSalePrice(g), goats: p.goats.filter(x=>x.id!==g.id)}))} />;
-            case 'market': return <GoatMarketScreen marketGoats={gameState.marketGoats || []} leagueLevel={gameState.farm.leagueLevel} money={gameState.money} onSelectGoat={setSelectedGoat} onBuyGoat={(g)=>{
-                setGameState(p=>{
-                    const cost = g.value || 0; const uniqueId = Date.now().toString(36) + Math.random().toString(36).substr(2);
-                    const newGoat = { ...g, value: recalculateValue(g), name: resolveGoatName(g.name, p.goats), id: uniqueId };
-                    const fanBoost = cost > 10000 ? Math.floor(Math.random() * 101) + 50 : 0;
-                    let newRecord = { ...p.record, managerAwards: { ...(p.record?.managerAwards || {}) } };
-                    let newsArr = [...(p.news || [])];
-                    if (!newRecord.managerAwards['You Have Bought Yourself A Goat']) { newRecord.managerAwards['You Have Bought Yourself A Goat'] = 1; newsArr.unshift({ message: `🏆 'You Have Bought Yourself A Goat' Award unlocked! Welcome to the market.`, type: 'good' }); }
-                    return checkGlobalAchievements({ ...p, money: Math.max(0, p.money - cost), goats: [...(p.goats || []), newGoat], following: { fans: (p.following?.fans || 0) + fanBoost }, marketGoats: (p.marketGoats || []).filter(mg => mg.id !== g.id), record: newRecord, news: newsArr });
-                })
-            }} />;
-            case 'pastures': return <PastureManagementScreen goats={gameState.goats} assistantHerders={gameState.assistantHerders || []} farmInventory={gameState.farm.inventory} onUseTool={handleUseTool} onUpdateTraining={(id,changes)=>setGameState(p=>({...p, goats: p.goats.map(g=>g.id===id?{...g, ...changes}:g)}))} onUpdateAllTraining={(changes)=>setGameState(p=>({...p, goats: p.goats.map(g=>({...g, ...changes}))}))} />;
-            case 'competitions': return <CompetitionsScreen {...gameState} leagueTable={gameState.leagueTables[gameState.farm.leagueLevel]} playerFarmName={gameState.farm.name} playerLeagueLevel={gameState.farm.leagueLevel} onActivateCompetition={(c)=>setGameState(p=>({...p, competition: { id: 'exhibition', isActive: true, stage: 'select', prize: 0, details: { title: c.name, opponentName: `${c.name} All-Stars`, opponentQuality: LEAGUE_QUALITY[p.farm.leagueLevel], opponentRoster: generateOpponentRoster(LEAGUE_QUALITY[p.farm.leagueLevel], c.details?.requiredGoats || 3), requiredGoats: c.details?.requiredGoats || 3, keyAttributes: c.details?.keyAttributes || ['AGI', 'STA', 'FOR'] } }}))} currentDate={gameState.date} />;
-            case 'about': return <AboutScreen record={gameState.record} />;
-            default: return <Dashboard {...gameState} leagueTable={gameState.leagueTables[gameState.farm.leagueLevel]} trophies={gameState.trophyCabinet} activeSponsor={gameState.activeSponsor} competition={gameState.competition} onResumeMatch={() => setGameState(p => ({...p, competition: {...p.competition, isActive: true}}))} />;
-        }
+    const handleSell = (goat) => {
+        setGameState(p => checkGlobalAchievements({ ...p, money: p.money + quickSalePrice(goat), goats: p.goats.filter(x => x.id !== goat.id) }));
+        closeGoat(); showNotification(`${goat.name} sold for ${money(quickSalePrice(goat))}`);
     };
+    const handleBuy = (goat) => {
+        if (gameState.money < goat.value) return;
+        setPoached(ids => [...ids, goat.id]);
+        setGameState(p => {
+            const cost = goat.value || 0;
+            const newGoat = { ...goat, value: recalculateValue(goat), name: resolveGoatName(goat.name, p.goats), id: getUniqueId() };
+            const fanBoost = cost > 10000 ? Math.floor(Math.random() * 101) + 50 : 0;
+            const record = { ...p.record, managerAwards: { ...(p.record?.managerAwards || {}) } }; const news = [...(p.news || [])];
+            if (!record.managerAwards['You Have Bought Yourself A Goat']) { record.managerAwards['You Have Bought Yourself A Goat'] = 1; news.unshift({ message: `🏆 'You Have Bought Yourself A Goat' Award unlocked! Welcome to the market.`, type: 'good' }); }
+            return checkGlobalAchievements({ ...p, money: Math.max(0, p.money - cost), goats: [...p.goats, newGoat], following: { ...p.following, fans: (p.following?.fans || 0) + fanBoost }, marketGoats: (p.marketGoats || []).filter(m => m.id !== goat.id), record, news });
+        });
+        if (viewing) closeGoat();
+        showNotification(`${goat.name} joins the herd`);
+    };
+    const handleUpgrade = (id, cost) => setGameState(p => checkGlobalAchievements({ ...p, money: Math.max(0, p.money - cost), farm: { ...p.farm, buildings: { ...p.farm.buildings, [id]: (p.farm.buildings[id] || 1) + 1 } } }));
+    const handleTraining = (id, changes) => setGameState(p => ({ ...p, goats: p.goats.map(g => (id === null || g.id === id ? { ...g, ...changes } : g)) }));
+    const handleExhibition = (c) => setGameState(p => {
+        const quality = LEAGUE_QUALITY[p.farm.leagueLevel]; const { requiredGoats = 3, keyAttributes = ['AGI', 'STA', 'FOR'] } = c.details || {};
+        return { ...p, competition: { id: 'exhibition', isActive: true, stage: 'select', prize: 0, details: { title: c.name, opponentName: `${c.name} All-Stars`, opponentQuality: quality, opponentRoster: generateOpponentRoster(quality, requiredGoats), requiredGoats, keyAttributes } } };
+    });
+    const handleRenameTeam = (name) => {
+        if (isTeamNameTaken(gameState, name)) { showNotification(`${name} is already the name of another team`, 'error'); return; }
+        setGameState(p => applyTeamRename(p, name));
+    };
+    const acceptOffer = () => setGameState(p => {
+        const { type, goat, price, tradeGoat } = p.rivalOffer; const goats = p.goats.filter(x => x.id !== goat.id);
+        if (type === 'trade') return checkGlobalAchievements({ ...p, goats: [...goats, { ...tradeGoat, name: resolveGoatName(tradeGoat.name, p.goats), id: getUniqueId() }], rivalOffer: null });
+        return checkGlobalAchievements({ ...p, money: p.money + price, goats, rivalOffer: null });
+    });
+    const declineOffer = () => setGameState(p => ({ ...p, goats: p.goats.map(g => (g.id === p.rivalOffer.goat.id ? { ...g, morale: Math.max(0, g.morale - 15) } : g)), rivalOffer: null }));
 
-    const isWorldCupMatch = gameState.competition?.id === 'worldCup';
-    const compGoats = isWorldCupMatch ? gameState.goats.filter(g => gameState.worldCup.playerSquadIds.includes(g.id)) : gameState.goats;
+    const toast = <Notification message={notification.message} type={notification.type} onDismiss={() => setNotification({ message: null })} />;
+    if (!gameState) return <><StartScreen onStartGame={handleStartGame} onLoadGame={handleLoadGame} />{toast}</>;
+
+    // Show the goat as it is now, wherever it is
+    const owned = viewing && gameState.goats.find(g => g.id === viewing.id);
+    const goat = owned || viewing;
+    const actions = goat && <GoatActions key={goat.id} goat={goat} owned={!!owned} funds={gameState.money} onTrain={() => open('training')} onSell={handleSell} onBuy={handleBuy} />;
+
+    const { competition } = gameState;
+    const setupDone = !gameState.needsWorldCupSetup && !gameState.needsFormationSelection && !gameState.needsCaptainSelection;
+    const matchGoats = competition?.id === 'worldCup' ? gameState.goats.filter(g => gameState.worldCup.playerSquadIds.includes(g.id)) : gameState.goats;
+    // One dialog at a time, most urgent first
+    const dialog = competition?.isActive ? <MatchModal key={competition.stage} competition={competition} farm={gameState.farm} goats={matchGoats}
+            onStart={(lineup, forfeit) => setGameState(p => checkGlobalAchievements(startCompetition(p, lineup, forfeit)))} onFinish={() => setGameState(p => ({ ...p, competition: null }))}
+            onClose={() => setGameState(p => ({ ...p, competition: p.competition.id === 'exhibition' ? null : { ...p.competition, isActive: false } }))} />
+        : gameState.needsWorldCupSetup ? <WorldCupModal goats={gameState.goats} playerCountry={gameState.worldCup?.playerCountry} onConfirm={handleWorldCupConfirm} />
+        : !competition && gameState.needsFormationSelection ? <FormationModal current={gameState.farm.formation} onConfirm={(formation) => setGameState(p => ({ ...p, farm: { ...p.farm, formation }, needsFormationSelection: false }))} />
+        : !competition && gameState.needsCaptainSelection && gameState.goats.length > 0 ? <CaptainModal goats={gameState.goats} captainId={gameState.farm.captainId} onConfirm={(id) => setGameState(p => appointCaptain(p, id))} />
+        : gameState.rivalOffer ? <RivalOfferModal offer={gameState.rivalOffer} onAccept={acceptOffer} onDecline={declineOffer} />
+        : !competition && setupDone && gameState.seasonSummaryData ? <SeasonSummaryModal data={gameState.seasonSummaryData} onContinue={() => { resetView(); setGameState(p => checkGlobalAchievements(startNextSeason(p))); }} />
+        : gameState.sponsorshipOffer ? <SponsorshipModal offer={gameState.sponsorshipOffer} onDecline={() => setGameState(p => ({ ...p, sponsorshipOffer: null }))}
+            onAccept={() => setGameState(p => checkGlobalAchievements({ ...p, money: p.money + p.sponsorshipOffer.amount, activeSponsor: p.sponsorshipOffer.sponsorName, sponsorshipOffer: null, news: [{ message: `Signed sponsorship with ${p.sponsorshipOffer.sponsorName}!`, type: 'good' }, ...p.news] }))} />
+        : showDice ? <DiceModal goats={gameState.goats} funds={gameState.money} onClose={() => setShowDice(false)} onComplete={handleDiceComplete} /> : null;
+
+    const page = screen === 'herd' ? <HerdScreen state={gameState} tab={herdTab} setTab={setHerdTab} rivalGoats={rivalGoats.filter(g => !poached.includes(g.id))} onSelectGoat={openGoat} onBuy={handleBuy} onNextDay={handleNextDay} canPlayDay={!isMatchPending(gameState)} />
+        : screen === 'training' ? <TrainingScreen state={gameState} onSelectGoat={openGoat} onUpdate={handleTraining} onUpdateAll={(changes) => handleTraining(null, changes)} onUseTool={handleUseTool} />
+        : screen === 'matches' ? <MatchesScreen state={gameState} onEnterExhibition={handleExhibition} />
+        : screen === 'club' ? <ClubScreen state={gameState} tab={clubTab} setTab={setClubTab} onUpgrade={handleUpgrade} onSave={handleSaveGame} onLoad={() => handleLoadGame(SAVE_KEY)} onNew={handleNewGame} onRenameTeam={handleRenameTeam} onRenameManager={(name) => setGameState(p => ({ ...p, herder: { ...p.herder, name } }))} onOpenDice={() => setShowDice(true)} />
+        : <Home state={gameState} wide={wide} stopNote={stopNote} onOpen={open} onSelectGoat={openGoat} onEnterExhibition={handleExhibition} />;
+    const backTo = { home: 'home', herd: herdTab === 'market' ? 'market' : 'herd', training: 'training' }[screen] || 'herd';
 
     return (
-        <div className="bg-gray-900 min-h-screen text-white flex relative" style={{ fontFamily: "'Manrope', sans-serif" }}>
-            <Sidebar currentScreen={currentScreen} setScreen={setScreen} onSave={handleSaveGame} onLoad={() => handleLoadGame(SAVE_KEY)} onNewGame={handleNewGame} />
-            <main className="flex-1 overflow-hidden flex flex-col">
-                <Header herder={gameState.herder.name} farm={gameState.farm.name} money={gameState.money} date={gameState.date} hasPendingMatch={!!gameState.competition && gameState.competition.stage !== 'result'} onAdvanceDay={() => setGameState(p => checkGlobalAchievements(advanceDay(p)))} />
-                <div className="flex-1 overflow-y-auto p-4">{render()}</div>
+        <div className="min-h-dvh bg-ground text-ink" style={{ '--kit': kitRgb(gameState.farm.kitColor) }}>
+            {wide ? (
+                <header className="sticky top-0 z-30 bg-deep border-b border-line"><div className="max-w-[1440px] mx-auto px-8 py-3 flex items-center gap-6">
+                    <strong className="title text-xl truncate">{gameState.farm.name}</strong><nav aria-label="Main" className="flex"><NavButtons current={screen} onOpen={open} wide /></nav>
+                    <div className="ml-auto flex items-center gap-5 whitespace-nowrap"><span className="text-mute">{shortDate(gameState.date)}, season {gameState.league.seasonNumber}</span><strong>{money(gameState.money)}</strong><ContinueButton state={gameState} onContinue={handleContinue} wide /></div>
+                </div></header>
+            ) : (
+                <header className="px-4 pt-[max(14px,env(safe-area-inset-top))] pb-3 flex justify-between gap-3 text-sm"><strong className="truncate">{gameState.farm.name}</strong><span className="text-mute whitespace-nowrap">{screen === 'home' ? `${shortDate(gameState.date)}, season ${gameState.league.seasonNumber}` : `${shortDate(gameState.date)}, ${money(gameState.money)}`}</span></header>
+            )}
+            <main className={wide ? 'max-w-[1440px] mx-auto px-8 py-7' : 'pb-[176px]'}>
+                {goat && <><GoatPage goat={goat} state={gameState} owned={!!owned} backTo={backTo} onBack={closeGoat} onTrain={() => open('training')} />{wide && <div className="max-w-md ml-auto pt-6">{actions}</div>}</>}
+                <div hidden={!!goat}>{page}</div>
             </main>
-            <Notification message={notification.message} type={notification.type} onDismiss={()=>setNotification({message:null})} />
-            
-            {gameState.needsWorldCupSetup && <WorldCupSetupModal goats={gameState.goats} playerCountry={gameState.worldCup?.playerCountry} worldCupTeams={worldCupTeams} onConfirm={handleWorldCupConfirm} />}
-            {!gameState.competition && gameState.needsFormationSelection && <FormationSelectorModal onConfirm={(formation)=>setGameState(p=>({...p, farm: {...p.farm, formation}, needsFormationSelection: false}))} />}
-            {!gameState.competition && !gameState.needsFormationSelection && gameState.needsCaptainSelection && gameState.goats.length > 0 && (
-                <CaptainSelectorModal goats={gameState.goats} onConfirm={(id) => {
-                    setGameState(p => appointCaptain(p, id));
-                }} />
+            {!wide && (
+                <div className="fixed inset-x-0 bottom-0 z-30 bg-deep border-t border-line pb-[max(6px,env(safe-area-inset-bottom))]">
+                    <div className="px-4 pt-2.5 pb-1">{actions || <ContinueButton state={gameState} onContinue={handleContinue} />}</div>
+                    <nav aria-label="Main" className="grid grid-cols-5 px-2"><NavButtons current={screen} onOpen={open} /></nav>
+                </div>
             )}
-
-            {!gameState.competition && !gameState.needsCaptainSelection && !gameState.needsWorldCupSetup && gameState.seasonSummaryData && (
-                <SeasonSummaryModal data={gameState.seasonSummaryData} onContinue={() => {
-                    setGameState(p => {
-                        return checkGlobalAchievements(startNextSeason(p));
-                    });
-                }} />
-            )}
-
-            {gameState.rivalOffer && <RivalOfferModal offer={gameState.rivalOffer} onAccept={()=>{ setGameState(p=>{ if(p.rivalOffer.type === 'forced' || p.rivalOffer.type === 'cash') { return checkGlobalAchievements({...p, money: p.money + p.rivalOffer.price, goats: p.goats.filter(x => x.id !== p.rivalOffer.goat.id), rivalOffer: null}); } else if (p.rivalOffer.type === 'trade') { const newGoat = { ...p.rivalOffer.tradeGoat, name: resolveGoatName(p.rivalOffer.tradeGoat.name, p.goats), id: getUniqueId() }; return checkGlobalAchievements({...p, goats: [...p.goats.filter(x => x.id !== p.rivalOffer.goat.id), newGoat], rivalOffer: null}); } }); }} onDecline={()=>{setGameState(p=>({...p, goats:p.goats.map(g=>g.id===p.rivalOffer.goat.id?{...g, morale:g.morale-15}:g), rivalOffer: null}));}} />}
-            {gameState.sponsorshipOffer && <SponsorshipOfferModal offer={gameState.sponsorshipOffer} onAccept={()=>{ setGameState(p=>{ return checkGlobalAchievements({...p, money: p.money + p.sponsorshipOffer.amount, activeSponsor: p.sponsorshipOffer.sponsorName, sponsorshipOffer: null, news: [{message: `Signed sponsorship with ${p.sponsorshipOffer.sponsorName}!`, type: 'good'}, ...p.news]}); }); }} onDecline={()=>{setGameState(p=>({...p, sponsorshipOffer: null}));}} />}
-
-            {gameState.competition?.isActive && <CompetitionModal competition={gameState.competition} playerFarm={gameState.farm} playerGoats={compGoats} onStart={(assignments, isForfeit) => setGameState(p => checkGlobalAchievements(startCompetition(p, assignments, isForfeit)))} onClose={(isFinished) => setGameState(p => {
-                if (isFinished === true) return { ...p, competition: null };
-                return { ...p, competition: { ...p.competition, isActive: false } };
-            })} />}
-
-            {showDiceModal && <DiceOfDestinyModal goats={gameState.goats} money={gameState.money} onClose={() => setShowDiceModal(false)} onComplete={handleDiceComplete} />}
-            <GoatProfile goat={selectedGoat} isCaptain={gameState.farm.captainId === selectedGoat?.id} onClose={()=>setSelectedGoat(null)} />
+            {toast}{dialog}
         </div>
     );
 }

@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const { read, settle, beginCareer, setUpTeam, go, gameButton } = require('./helpers.cjs');
 // Checks individual features that the playtest bot can't judge on its own.
 // Run against the production build: npm run build && npx vite preview --port 4173, then: node scripts/test-features.cjs
 const URL = process.env.GAME_URL || 'http://localhost:4173/goats/';
@@ -8,22 +9,16 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
-  const save = () => p.evaluate(() => JSON.parse(localStorage.getItem('GHM_AUTOSAVE')));
+  const save = () => read(p);
   await p.goto(URL); await p.evaluate(() => localStorage.clear()); await p.reload();
-  await p.fill('input[placeholder="Enter name..."]', 'Feature Test');
-  await p.locator('form h3').first().click(); await p.locator('form .md\\:grid-cols-5 > div').first().click();
-  await p.click('button[type=submit]');
-  for (let i = 0; i < 3; i++) await p.locator('button:has-text("Vanguard")').first().click();
-  await p.click('button:has-text("Lock In Formation")');
-  await p.locator('.fixed .cursor-pointer').first().click(); await p.click('button:has-text("Confirm Captain")');
+  await beginCareer(p, { name: 'Feature Test' }); await setUpTeam(p);
   await p.waitForTimeout(700);
 
   // Rival teams never share a name with each other or with the player's club
   for (const herd of [0, 2]) {
     const page = await b.newPage(); page.on('pageerror', e => errs.push(e.message));
     await page.goto(URL); await page.evaluate(() => localStorage.clear()); await page.reload();
-    await page.fill('input[placeholder="Enter name..."]', 'Names'); await page.locator('form h3').first().click();
-    await page.locator('form .md\\:grid-cols-5 > div').nth(herd).click(); await page.click('button[type=submit]');
+    await beginCareer(page, { name: 'Names', club: herd });
     await page.waitForTimeout(700);
     const names = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('GHM_AUTOSAVE')).leagueTables).flat().map(t => t.name));
     check(`New game (starting club ${herd + 1}): all ${names.length} team names unique`, new Set(names).size === names.length);
@@ -31,14 +26,14 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   }
 
   // Dice of Destiny: force a double 1 and check the target goat gets +1 to every attribute
-  await p.click('aside button:has-text("Manager Profile")');
-  await p.locator('main button', { hasText: /roll dice/i }).click();
-  const sel = p.locator('.fixed select');
+  await go(p, 'club', 'manager');
+  await p.click('[data-dice]');
+  const sel = p.locator('[data-modal="dice"] select');
   const goatName = (await sel.locator('option').nth(1).innerText()).split(' (')[0];
   await sel.selectOption({ index: 1 });
   const before = (await save()).goats.find(g => g.name === goatName).attributes;
   await p.evaluate(() => { window.__random = Math.random; Math.random = () => 0.1; });
-  await p.locator('.fixed button', { hasText: 'Roll Dice' }).click();
+  await p.locator('[data-modal="dice"] button', { hasText: 'Roll dice' }).click();
   await p.waitForTimeout(5600);
   await p.evaluate(() => { Math.random = window.__random; });
   await p.waitForTimeout(700);
@@ -49,44 +44,54 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
 
   // New rules: difficulty is fixed at career start, training plans stick, quick sales pay 60%, potential is only an estimate
   const page = await b.newPage(); page.on('pageerror', e => errs.push(e.message));
-  const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('GHM_AUTOSAVE')));
-  await page.goto(URL); await page.fill('input[placeholder="Enter name..."]', 'Rules'); await page.locator('form h3').first().click();
-  await page.click('[data-difficulty] button:has-text("Long Haul")');
-  await page.locator('form .md\\:grid-cols-5 > div').nth(4).click(); await page.click('button[type=submit]');
-  for (let i = 0; i < 3; i++) await page.locator('button:has-text("Vanguard")').first().click();
-  await page.click('button:has-text("Lock In Formation")');
-  await page.locator('.fixed .cursor-pointer').first().click(); await page.click('button:has-text("Confirm Captain")');
-  await page.waitForTimeout(700);
-  let r = await read();
+  await page.goto(URL); await beginCareer(page, { name: 'Rules', club: 4, difficulty: 'Long Haul' }); await setUpTeam(page);
+  await settle(page);
+  let r = await read(page);
   check('Chosen difficulty is saved', r.difficulty === 'long');
   const kids = r.goats.filter(g => g.youth);
   check('Career starts with 2-3 cheap youngsters', kids.length >= 2 && kids.length <= 3 && kids.every(k => k.value < 30000), kids.map(k => `$${k.value}`).join(', '));
-  await page.click('aside button:has-text("Pastures")');
-  await page.selectOption('main tbody tr:first-child select >> nth=0', 'sprintPaddock');
-  await page.selectOption('main tbody tr:first-child select >> nth=1', 'intense');
-  await page.waitForTimeout(700); r = await read();
-  check('Training focus and intensity are kept', r.goats[0].trainingFocus === 'sprintPaddock' && r.goats[0].trainingIntensity === 'intense');
-  await page.click('aside button:has-text("My Herd")');
-  const soldName = (await page.locator('main tbody tr:first-child td:first-child button').textContent()).trim();
-  const sold = r.goats.find(g => soldName.startsWith(g.name));
-  await page.click('main tbody tr:first-child button:has-text("Sell $")');
-  await page.waitForTimeout(700);
-  const paid = (await read()).money - r.money;
+  await go(page, 'training');
+  const card = page.locator('[data-train]').first(); const trained = await card.getAttribute('data-train');
+  await card.locator('select').selectOption('sprintPaddock'); await card.locator('[data-option="intense"]').click();
+  await settle(page); r = await read(page);
+  check('Training focus and intensity are kept', r.goats.some(g => g.name === trained && g.trainingFocus === 'sprintPaddock' && g.trainingIntensity === 'intense'));
+  await go(page, 'herd');
+  await page.locator('[data-goat] button').first().click();
+  const soldName = await page.locator('[data-goat-page]').getAttribute('data-goat-page');
+  const sold = r.goats.find(g => g.name === soldName);
+  await page.click('[data-sell]'); await settle(page);
+  check('One tap on Sell does not sell the goat', (await read(page)).goats.length === r.goats.length);
+  await page.click('[data-sell]'); await settle(page);
+  const paid = (await read(page)).money - r.money;
   check('Selling straight away pays 60% of value', paid === Math.round(sold.value * 0.6), `$${sold.value} goat sold for $${paid}`);
-  await page.locator('main tbody button:has-text("Lil\'")').first().click();
-  check('Goat profile shows a potential estimate', await page.locator('.fixed:has-text("Potential (estimate)")').count() > 0);
+  await page.locator('[data-goat^="Lil\'"] button').first().click();
+  check('Goat page shows all nine match stats and a potential estimate', await page.locator('[data-stat-wheel] text').count() === 9 && /potential, still being scouted/.test(await page.locator('[data-goat-page]').innerText()));
+
+  // Continue: plays on until something needs the player, and always stops for a match
+  await page.click('[data-back]'); await go(page, 'home');
+  let stops = 0; const start = new Date((await read(page)).date);
+  while (stops < 12 && !await page.locator('[data-modal="match"]').count()) {
+    if (await page.locator('[data-offer]').count()) { await page.locator('[data-offer]').first().click(); continue; }
+    await page.click('[data-continue]'); stops++;
+  }
+  await settle(page); r = await read(page);
+  check('Continue reaches the first match and stops there', r.competition?.stage === 'select' && new Date(r.date).getUTCDay() === 6 && new Date(r.date) - start <= 5 * 864e5, `${stops} taps`);
+  await page.click('[data-modal="match"] [aria-label="Close"]');
+  check('A waiting match can be reopened with Play match', await page.locator('[data-continue="match"]').count() === 1);
+  await page.click('[data-continue]');
+  check('Continue does not skip a waiting match', await page.locator('[data-modal="match"]').count() === 1 && (await read(page)).date === r.date);
   await page.close();
 
   // Team rename (unlocks after 100 matches): refuses an existing team's name, accepts a new one
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); s.record.totalMatches = 100; localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
   p.on('dialog', d => d.accept());
-  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
-  await p.click('aside button:has-text("Manager Profile")');
+  await gameButton(p, 'load');
+  await go(p, 'club', 'manager');
   const rival = (await save()).leagueTables[1].find(t => t.name !== 'Elderflower Meadows').name;
   const rename = async (name) => {
-    await p.locator('main button', { hasText: /^Rename$/ }).last().click();
-    await p.locator('main input[type=text]').fill(name);
-    await p.locator('main button', { hasText: 'Save' }).click();
+    await p.click('[data-rename="club"]');
+    await p.fill('[data-rename-input="club"]', name);
+    await p.locator('main button', { hasText: 'Save' }).first().click();
     await p.waitForTimeout(700);
   };
   await rename(rival);
@@ -98,16 +103,14 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
   // Top O' The World: awarded for each Goat World Cup trophy (including wins in older saves)
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); delete s.record.managerAwards["Top O' The World"];
     s.trophyCabinet.push({ season: 5, name: 'World Cup Winner', icon: '🌍' }); localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
-  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
+  await gameButton(p, 'load');
   await p.waitForTimeout(700);
   let w = await save();
   check("World Cup win unlocks Top O' The World", w.record.managerAwards["Top O' The World"] === 1 && w.news.some(n => n.message.includes("Top O' The World Award unlocked")));
-  await p.click('aside button:has-text("Manager Profile")');
-  check("Award shown on Manager Profile with its icon", await p.locator('main div', { hasText: /^🌍Top O' The World$/ }).count() > 0);
-  await p.click('aside button:has-text("About")');
-  check("Award listed on the About screen", (await p.locator('main').innerText()).includes("Top O' The World"));
+  await go(p, 'club', 'awards');
+  check("Award shown with its icon and description", /🌍[\s\S]*Top O' The World[\s\S]*Won the Goat World Cup/.test(await p.locator('[data-award="Top O\' The World"]').innerText()));
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('GHM_AUTOSAVE')); s.trophyCabinet.push({ season: 9, name: 'World Cup Winner', icon: '🌍' }); localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
-  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
+  await gameButton(p, 'load');
   await p.waitForTimeout(700);
   w = await save();
   check("Second World Cup win counts it twice", w.record.managerAwards["Top O' The World"] === 2);
@@ -122,11 +125,11 @@ const check = (label, ok, detail = '') => { results.push(ok); console.log(`${ok 
     s.nationalCup.isActive = false; s.competition = null; s.rivalOffer = null; s.sponsorshipOffer = null; s.activeSponsor = 'Test';
     s.worldCup = { isActive: true, playerCountry: 'Wales Snowdonia', playerSquadIds: s.goats.slice(0, 4).map(g => g.id), stage: 'knockout', currentRound: 'Final', groups: null, bracket: [], nextMatchDate: next.toISOString(), nextOpponent: 'Brazil Pantanal' };
     localStorage.setItem('GHM_SAVE', JSON.stringify(s)); });
-  await p.locator('aside button:has-text("Load")').dispatchEvent('click');
-  await p.click('header button');
-  for (let i = 0; i < 3; i++) { await p.locator('.fixed h3:text("Your Roster") + div > div').nth(i).click(); await p.locator('.fixed button.border-dashed').first().click(); }
-  await p.click('button:has-text("Start Match")');
-  await p.click('.fixed button:has-text("Continue")');
+  await gameButton(p, 'load');
+  await p.click('[data-continue]');
+  for (let i = 0; i < 3; i++) await p.locator('[data-roster] [aria-pressed="false"]:not([disabled])').first().click();
+  await p.click('[data-start]');
+  await p.click('[data-modal="result"] button');
   await p.waitForTimeout(700);
   w = await save();
   const top = w.news.slice(0, 5).map(n => n.message);

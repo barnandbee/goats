@@ -1,4 +1,3 @@
-import React from 'react';
 import { Crosshair, Anchor, Navigation, Award } from 'lucide-react';
 
 export const firstNames = ["Buckminster", "Vincent", "Billy", "Gruff", "Pebble", "Willow", "Hazel", "Barnaby", "Clover", "Angus", "Buttercup", "Daisy", "Elmer", "Ferdinand", "Gertie", "Apollo", "Bramble", "Chester", "Daphne", "Edgar", "Flora", "Gideon", "Homer", "Iris", "Jasper", "Kip", "Luna", "Milo", "Nala", "Orion", "Pippin", "Quincy", "Rusty", "Scout", "Turnip", "Ulysses", "Vinnie", "Winston", "Xena", "Yoshi", "Zeus"];
@@ -79,3 +78,23 @@ export const tacticalRoles = {
     scout: { id: 'scout', name: 'Scout', icon: <Navigation size={16}/>, desc: '+20% to FOR, SEL, INT', bonuses: ['FOR', 'SEL', 'INT'] },
     solo: { id: 'solo', name: 'Solo Competitor', icon: <Award size={16}/>, desc: 'Standard Performance', bonuses: [] }
 };
+
+export const BUILDINGS = [
+    { id: 'trainingPitch', name: 'Training pitch', desc: 'Every goat improves faster', baseCost: 15000 },
+    { id: 'youthAcademy', name: 'Youth academy', desc: 'Better youngsters each season', baseCost: 25000 },
+    { id: 'medicalCentre', name: 'Medical centre', desc: 'Quicker recovery, fewer lasting injuries', baseCost: 18000 },
+    { id: 'stadium', name: 'Match facilities', desc: 'More new fans after every win', baseCost: 20000 },
+    { id: 'shop', name: 'Farm shop', desc: 'More income per fan each season', baseCost: 10000 },
+    { id: 'kitStore', name: 'Replica kit store', desc: 'Kit sales, better with good wool', baseCost: 12000 }
+];
+
+export const worldCupTeams = [
+    "Argentina Pampas", "France Chamonix", "Brazil Pantanal", "England New Forest",
+    "Belgium Ardennes", "Portugal Algarve", "Netherlands Veluwe", "Spain Andalusia",
+    "Italy Tuscany", "Croatia Dalmatia", "USA Yellowstone", "Colombia Andes",
+    "Morocco Atlas", "Switzerland Alps", "Uruguay Grasslands", "Germany Black Forest",
+    "Senegal Savannah", "Japan Hokkaido", "Denmark Jutland", "Mexico Sonora",
+    "Sweden Lapland", "South Korea Jeju", "Poland Tatra", "Iran Zagros",
+    "Serbia Balkans", "Wales Snowdonia", "Ukraine Steppe", "Peru Sacred Valley",
+    "Australia Outback", "Ecuador Galapagos", "Scotland Highlands", "Canada Rockies"
+];

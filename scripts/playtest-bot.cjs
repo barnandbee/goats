@@ -2,6 +2,7 @@
 // Run against the production build: npm run build && npx vite preview --port 4173, then:
 //   node scripts/playtest-bot.cjs [seasons=6] [runs=1]
 const { chromium } = require('playwright');
+const { beginCareer } = require('./helpers.cjs');
 const URL = process.env.GAME_URL || 'http://localhost:4173/goats/';
 const SEASONS = parseInt(process.argv[2] || '6');
 const RUNS = parseInt(process.argv[3] || '1');
@@ -11,90 +12,79 @@ const STRESS = process.env.STRESS === '1';
 
 // One action per call, decided from what is on screen. Runs inside the page.
 const pageStep = () => {
-    const buttons = [...document.querySelectorAll('button')];
-    const btn = (txt) => buttons.find(b => b.textContent.trim() === txt && !b.disabled);
-    const text = document.body.textContent;
+    const all = (sel, root = document) => [...root.querySelectorAll(sel)];
     const click = (el, name) => { el.click(); return name; };
+    if (document.querySelector('[data-choose="club"]')) return 'start-screen';
 
-    if (text.includes('Begin Career')) return 'start-screen';
-
-    if (text.includes('Confirm World Cup Squad')) {
-        const sel = document.querySelector('.fixed select');
+    const modal = document.querySelector('[data-modal]');
+    const kind = modal?.dataset.modal;
+    const footer = modal && all('button', modal).filter(b => !b.disabled).pop(); // the main button is last
+    if (kind === 'worldcup') {
+        const sel = modal.querySelector('select');
         if (sel && !sel.value) return 'need-country';
-        const modal = [...document.querySelectorAll('.fixed')].find(m => m.textContent.includes('Confirm World Cup Squad'));
-        const cards = [...modal.querySelectorAll('.grid > div.cursor-pointer')];
-        const chosen = cards.filter(c => c.className.includes('bg-blue-900')).length;
-        if (chosen < 4 && cards[chosen]) return click(cards.find(c => !c.className.includes('bg-blue-900')), 'wc-pick-goat');
-        const confirm = btn('Confirm World Cup Squad');
-        return confirm ? click(confirm, 'wc-confirm') : 'wc-cannot-confirm';
+        const free = all('[data-goat-option][aria-pressed="false"]:not([disabled])', modal)[0];
+        if (free) return click(free, 'wc-pick-goat');
+        return /Confirm squad/.test(footer.textContent) ? click(footer, 'wc-confirm') : 'wc-cannot-confirm';
     }
-    if (text.includes('Lock In Formation')) {
-        const roles = ['Vanguard', 'Anchor', 'Scout'];
-        const filled = 3 - buttons.filter(b => b.textContent.trim() === 'Vanguard').length;
-        if (filled < 3) return click(buttons.filter(b => b.textContent.trim() === roles[filled])[0], 'formation-slot');
-        return click(btn('Lock In Formation'), 'formation-lock');
+    if (kind === 'formation') {
+        const groups = all('[role="group"]', modal); const roles = ['vanguard', 'anchor', 'scout'];
+        const empty = groups.findIndex(g => !g.querySelector('[aria-pressed="true"]'));
+        if (empty >= 0) return click(groups[empty].querySelector(`[data-option="${roles[empty]}"]`), 'formation-slot');
+        return click(footer, 'formation-lock');
     }
-    if (btn('Confirm Captain') || buttons.some(b => b.textContent.trim() === 'Confirm Captain')) {
-        const modal = [...document.querySelectorAll('.fixed')].find(m => m.textContent.includes('Confirm Captain'));
-        if (!btn('Confirm Captain')) return click(modal.querySelector('.cursor-pointer'), 'captain-pick');
-        return click(btn('Confirm Captain'), 'captain-confirm');
+    if (kind === 'captain') {
+        if (!modal.querySelector('[aria-pressed="true"]')) return click(modal.querySelector('[data-goat-option]'), 'captain-pick');
+        return click(footer, 'captain-confirm');
     }
-    // Match result
-    if (/VICTORY|DEFEAT|DRAW/.test(text) && btn('Continue')) return click(btn('Continue'), 'match-continue');
-    // Match selection
-    if (text.includes('Tactics Board')) {
-        const modal = [...document.querySelectorAll('.fixed')].find(m => m.textContent.includes('Tactics Board'));
-        const emptySlot = [...modal.querySelectorAll('button.border-dashed')][0];
-        const selected = modal.querySelector('.animate-pulse.border-green-500, .animate-pulse');
-        if (emptySlot && !emptySlot.disabled) return click(emptySlot, 'match-assign');
-        if (emptySlot) {
-            const roster = [...modal.querySelectorAll('h3')].find(h => h.textContent === 'Your Roster').nextElementSibling;
-            const avail = [...roster.children].filter(c => !c.className.includes('cursor-not-allowed') && !c.className.includes('opacity-40'));
-            if (avail.length) {
-                const score = c => [...c.querySelectorAll('.font-mono')].reduce((s, e) => s + (parseInt(e.textContent) || 0), 0);
-                avail.sort((a, b) => score(b) - score(a));
-                return click(avail[0], 'match-select-goat');
-            }
-        }
-        if (btn('Start Match')) return click(btn('Start Match'), 'match-start');
-        return click(btn('Forfeit'), 'match-forfeit');
+    if (kind === 'result') return click(footer, 'match-continue');
+    if (kind === 'match') {
+        const slots = all('[data-slot]', modal).length; const picked = all('[data-roster] [aria-pressed="true"]', modal).length;
+        const free = all('[data-roster] [aria-pressed="false"]:not([disabled])', modal)[0]; // best goats come first
+        if (picked < slots && free) return click(free, 'match-select-goat');
+        const start = modal.querySelector('[data-start]');
+        if (!start) return click(modal.querySelector('[data-forfeit="sure"]'), 'match-forfeit');
+        return start.disabled ? click(modal.querySelector('[data-forfeit="ask"]'), 'match-forfeit-ask') : click(start, 'match-start');
     }
-    if (btn('Start Next Season')) return click(btn('Start Next Season'), 'next-season');
-    if (btn('Acknowledge')) return click(btn('Acknowledge'), 'rival-forced');
-    if (btn('Accept Trade') || (btn('Decline') && text.includes('offer'))) return click(btn('Decline'), 'rival-decline');
-    if (btn('Accept')) return click(btn('Accept'), 'sponsor-accept');
-    if (btn('Decline')) return click(btn('Decline'), 'decline-other');
-    const resume = buttons.find(b => /resume/i.test(b.textContent));
-    if (resume) return click(resume, 'resume-match');
-    if (btn('Enter Showcase')) return click(btn('Enter Showcase'), 'exhibition-enter');
-    const adv = document.querySelector('header button');
-    if (adv && !adv.disabled && adv.textContent.includes('Advance Day')) return click(adv, 'advance');
-    return 'no-action: ' + (adv ? adv.textContent.trim() : 'no header');
+    if (kind === 'season') return click(footer, 'next-season');
+    if (kind === 'sponsor') return click(modal.querySelector('[data-offer="accept"]'), 'sponsor-accept');
+    if (kind === 'offer') { const no = modal.querySelector('[data-offer="decline"]'); return no ? click(no, 'rival-decline') : click(modal.querySelector('[data-offer="accept"]'), 'rival-forced'); }
+    if (kind) return `no-action: unknown dialog ${kind}`;
+    const exhibition = document.querySelector('[data-need="exhibition"]') || document.querySelector('[data-enter-exhibition]:not([disabled])');
+    if (exhibition) return click(exhibition, 'exhibition-enter');
+    const go = document.querySelector('[data-continue]');
+    if (go) return click(go, go.dataset.continue === 'match' ? 'resume-match' : 'continue');
+    return 'no-action: no Continue button';
 };
 
 // Uses the rest of the game between matches: visits every screen, buys, upgrades, trains, sells, uses tools.
 const pageExplore = async (kind) => {
     const tick = () => new Promise(r => setTimeout(r, 0)); // let React redraw after a click
-    const go = async (label) => { [...document.querySelectorAll('aside button')].find(b => b.textContent.includes(label)).click(); await tick(); };
+    const press = async (el) => { el.click(); await tick(); };
+    const go = async (screen, tab) => { await press(document.querySelector(`[data-nav="${screen}"]`)); if (tab) await press(document.querySelector(`main [data-option="${tab}"]`)); };
     const enabled = (sel) => [...document.querySelectorAll(sel)].filter(b => !b.disabled);
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
     const setValue = (el, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); };
     let result = kind;
-    if (kind === 'visit') for (const l of ['Dashboard', 'Manager Profile', 'My Herd', 'Pastures', 'Following', 'Goat Market', 'Competitions', 'About']) await go(l);
-    if (kind === 'buy') { await go('Goat Market'); const b = enabled('main tbody button')[0]; if (b) b.click(); else result = 'buy-none'; }
-    if (kind === 'upgrade') { await go('Following'); const b = pick(enabled('main button').filter(b => b.textContent.startsWith('Upgrade'))); if (b) b.click(); else result = 'upgrade-none'; }
+    if (kind === 'visit') {
+        for (const [s, t] of [['home'], ['herd', 'mine'], ['herd', 'market'], ['training'], ['matches'], ['club', 'buildings'], ['club', 'manager'], ['club', 'awards'], ['club', 'game']]) await go(s, t);
+        await go('herd'); const card = pick(enabled('[data-goat] > button')); if (card) { await press(card); await press(document.querySelector('[data-back]')); }
+    }
+    if (kind === 'buy') { await go('herd', 'market'); if (Math.random() < 0.5) await press(document.querySelector('main [data-option="rival"]')); const b = enabled('main [data-buy]')[0]; if (b) await press(b); else result = 'buy-none'; }
+    if (kind === 'upgrade') { await go('club'); const b = pick(enabled('main [data-upgrade]')); if (b) await press(b); else result = 'upgrade-none'; }
     if (kind === 'training') {
-        await go('Pastures');
-        for (const sel of enabled('main tbody select')) { const opts = [...sel.options].map(o => o.value).filter(Boolean); setValue(sel, pick(opts)); await tick(); }
+        await go('training');
+        for (const name of enabled('[data-train]').map(e => e.dataset.train)) {
+            const card = [...document.querySelectorAll('[data-train]')].find(e => e.dataset.train === name);
+            const sel = card.querySelector('select'); setValue(sel, pick([...sel.options].map(o => o.value).filter(Boolean))); await tick();
+            const level = pick([...card.querySelectorAll('[data-option]')].filter(b => !b.disabled)); if (level) await press(level);
+        }
     }
-    if (kind === 'tool') {
-        await go('Pastures');
-        const box = [...document.querySelectorAll('main p')].find(p => p.textContent.startsWith('Farming Tools are won'));
-        const b = box && enabled('main button').find(x => box.parentElement.contains(x));
-        if (b) b.click(); else result = 'tool-none';
+    if (kind === 'tool') { await go('training'); const b = enabled('[data-tools] button')[0]; if (b) await press(b); else result = 'tool-none'; }
+    if (kind === 'sell') {
+        await go('herd'); const cards = enabled('[data-goat] > button');
+        if (cards.length > 8) { await press(cards[cards.length - 1]); await press(document.querySelector('[data-sell]')); await press(document.querySelector('[data-sell]')); } else result = 'sell-none';
     }
-    if (kind === 'sell') { await go('My Herd'); const sells = enabled('main button').filter(b => b.textContent.trim().startsWith('Sell $')); if (sells.length > 8) sells[sells.length - 1].click(); else result = 'sell-none'; }
-    await go('Competitions');
+    await go('home');
     return result;
 };
 
@@ -124,7 +114,7 @@ const checkState = (s) => {
 };
 
 const playRun = async (browser, run) => {
-    const p = await browser.newPage();
+    const p = await browser.newPage(run % 2 ? { viewport: { width: 1280, height: 800 } } : { viewport: { width: 390, height: 844 } }); // even runs on a phone-sized window
     const errors = []; const findings = new Map(); const log = [];
     p.on('pageerror', e => errors.push(e.message));
     p.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -132,10 +122,7 @@ const playRun = async (browser, run) => {
     await p.goto(URL);
     await p.evaluate(() => localStorage.clear());
     await p.reload();
-    await p.fill('input[placeholder="Enter name..."]', `Bot ${run}`);
-    await p.locator('form h3').nth(run % 3).click();
-    await p.locator('form .md\\:grid-cols-5 > div').nth(run % 5).click();
-    await p.click('button[type=submit]');
+    await beginCareer(p, { name: `Bot ${run}`, style: run % 3, club: run % 5 });
 
     let lastDate = null, sameDateSteps = 0, season = 1, seasonStartDate = null, steps = 0, counts = {};
     const state = async () => p.evaluate(() => JSON.parse(localStorage.getItem('GHM_AUTOSAVE') || 'null'));
@@ -144,7 +131,7 @@ const playRun = async (browser, run) => {
         let action;
         try { action = await p.evaluate(pageStep); } catch (e) { errors.push('bot: ' + e.message); break; }
         counts[action] = (counts[action] || 0) + 1;
-        if (action === 'advance' && counts.advance % 4 === 0) {
+        if (['continue', 'match-continue'].includes(action) && Math.random() < 0.6 && !await p.locator('[data-modal]').count()) {
             const kinds = ['visit', 'buy', 'upgrade', 'training', 'training', 'tool', 'sell'];
             const done = await p.evaluate(pageExplore, kinds[Math.floor(Math.random() * kinds.length)]);
             counts['explore-' + done] = (counts['explore-' + done] || 0) + 1;
@@ -161,7 +148,7 @@ const playRun = async (browser, run) => {
             season = 4; log.push(`stress: jumped to season ${jumped} with Champions Bleat qualification`);
             continue;
         }
-        if (action === 'need-country') { await p.selectOption('.fixed select', { index: 1 + (run % 30) }); continue; }
+        if (action === 'need-country') { await p.selectOption('[data-modal] select', { index: 1 + (run % 30) }); continue; }
         if (errors.length) break;
         if (action === 'start-screen') { errors.push('Game fell back to the start screen (React crashed or state lost)'); break; }
         if (action.startsWith('no-action') || action === 'wc-cannot-confirm') {
@@ -200,7 +187,7 @@ const playRun = async (browser, run) => {
         console.log(`\n=== Run ${r.run} ===`);
         r.log.forEach(l => console.log('  ' + l));
         console.log('  actions: ' + JSON.stringify(r.counts));
-        console.log(`  matches: ${r.counts['match-start'] || 0}, forfeits: ${r.counts['match-forfeit'] || 0}, days: ${r.counts['advance'] || 0}, World Cup setups: ${r.counts['wc-confirm'] || 0}`);
+        console.log(`  matches: ${r.counts['match-start'] || 0}, forfeits: ${r.counts['match-forfeit'] || 0}, Continue taps: ${r.counts['continue'] || 0}, World Cup setups: ${r.counts['wc-confirm'] || 0}`);
         if (r.final) console.log(`  ended: season ${r.final.league.seasonNumber}, ${new Date(r.final.date).toDateString()}, league ${r.final.farm.leagueLevel}`);
         for (const [k, v] of r.findings) console.log(`  FINDING: ${k}  [${v}]`);
         for (const e of r.errors) console.log(`  ERROR: ${e}`);

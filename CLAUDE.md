@@ -4,19 +4,29 @@ A browser game: a football-manager-style sim where you run a goat herd. React 19
 
 ## Layout
 
-- `src/App.jsx`: top-level component. Holds `gameState` and wires the save/load/new buttons, modals and screens.
+- `src/App.jsx`: top-level component. Holds `gameState`, the navigation, and which dialog is showing (one at a time, most urgent first).
+- `src/planner.js`: the Continue button (`continueGame` plays days until something needs the player), upcoming fixtures, and the "Needs you" list.
 - `src/rules.js`: every balance number: difficulty, league strength, goat values, potential, training growth, match performance, prizes. Change balance here, then run the simulator below.
 - `src/career.js`: `createNewGame`, `appointCaptain`, `startNextSeason`.
 - `src/engine.js`: game simulation. `advanceDay`, `startCompetition` (match resolution), `processEndOfSeason`, `generateMarketGoats`. Functions take the previous state and return a new one.
 - `src/utils.js`: goat creation, ids (`getUniqueId`), value calculation, achievements (`checkGlobalAchievements`).
 - `src/constants.jsx`: names, teams, starting herds, manager styles, tactical roles.
 - `src/save.js`: save/load to `localStorage`. Two slots: `GHM_SAVE` (manual, written by the Save button) and `GHM_AUTOSAVE` (written by `App.jsx` half a second after every state change and when the tab is hidden or closed).
-- `src/screens/Screens.jsx`: full-page screens (character creation, dashboard, herd, market, etc).
-- `src/components/Modals.jsx`, `src/components/Shared.jsx`: modals and small shared components.
+- `src/screens/`: `Start`, `Home`, `Herd` (herd, market and goat page), `Training`, `Matches`, `Club` (buildings, manager, awards, saves).
+- `src/components/Shared.jsx`, `src/components/Modals.jsx`: shared pieces (buttons, segments, growth bar, `Sheet` dialog) and the dialogs.
+- `src/format.js`: money, dates (always UTC), stat names, kit colour. `src/awards.js`: award icons and descriptions.
+
+## Look
+
+- Phone first: bottom menu with Continue above it, cards instead of tables. From 1024px (`useIsWide`) there is a top menu and side-by-side panels.
+- Serious design, silly words: jokes belong in news, results and empty states. No emoji in the interface apart from award icons (`newsText` strips them from news).
+- Colours are Tailwind names in `tailwind.config.js` (`ground`, `panel`, `line`, `ink`, `mute`, `deep`). `kit` is the club's kit colour and the only accent. Text on `kit` is `deep`.
+- Font is Archivo; `.title` is the wide cut and `.figure` the narrow one. Use `nameSize` for big team and goat names so long words fit a phone.
+- Tap targets are at least 44px and text at least 13px.
 
 ## Save system
 
-The start screen offers the autosave (Continue) and the manual save (Load). The in-game Load button loads the manual save.
+The start screen offers the autosave (Continue) and the manual save (Load). Save, Load and New game are under Club > Game; Load loads the manual save.
 
 The whole `gameState` is stored as JSON. Dates become strings in JSON, so `deserializeGame` in `src/save.js` converts them back and fills in fields missing from older saves. When adding to `gameState`:
 
@@ -46,6 +56,8 @@ The game as it was before the economy and UI overhaul is kept on the `version-sp
 - `npm run build`: production build into `dist/`
 - `npm run lint`: ESLint (there are some pre-existing unused-variable errors)
 
+The browser tests find things by `data-` attributes (`data-nav`, `data-modal`, `data-continue`, `data-goat`...), with shared steps in `scripts/helpers.cjs`. Keep those attributes when changing screens.
+
 ## Testing save/load
 
 `scripts/test-save-load.cjs` plays a game in headless Chromium (Playwright), saves, reloads, continues, and checks autosave, old-format, corrupt and missing saves. Run it against the production build:
@@ -67,7 +79,7 @@ node scripts/playtest-bot.cjs 8 4            # 4 games of 8 seasons in parallel
 STRESS=1 node scripts/playtest-bot.cjs 6 4   # World Cup + Champions Bleat + cup + league in one season
 ```
 
-`scripts/test-features.cjs` checks the Dice of Destiny, difficulty, training plans, quick sales, unique team names in new games, club renaming, and the Top O' The World award.
+`scripts/test-features.cjs` checks the Continue button, the Dice of Destiny, difficulty, training plans, quick sales, unique team names in new games, club renaming, and the Top O' The World award.
 
 All three test scripts run against the preview server above. Run them after any change to the engine or save code.
 

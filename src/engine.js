@@ -177,7 +177,7 @@ export const advanceDay = (prev) => {
         }
     }
     
-    comps.forEach(c => { if (new Date(c.date).toDateString() === newDate.toDateString()) newsToday.push({ message: `Tournament: ${c.name} happens TODAY! Enter via Competitions.`, type: 'good' }); });
+    comps.forEach(c => { if (new Date(c.date).toDateString() === newDate.toDateString()) newsToday.push({ message: `${c.name} was held on ${newDate.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' })}.`, type: 'good' }); });
 
     // A cup match is due on its date, or on the first free day after it if another match took that day.
     const dayOf = (d) => { const x = new Date(d); return Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()); };
